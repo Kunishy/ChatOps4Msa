@@ -9,6 +9,7 @@ import ntou.soselab.chatops4msa.Exception.CapabilityRoleException;
 import ntou.soselab.chatops4msa.Exception.ToolkitFunctionException;
 import ntou.soselab.chatops4msa.Service.CapabilityOrchestrator.CapabilityOrchestrator;
 import ntou.soselab.chatops4msa.Service.ChatOpsQueryLanguageService.CQLSubscriber;
+import ntou.soselab.chatops4msa.Service.MiroService.MiroTokenStore;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -20,16 +21,19 @@ public class SlashCommandListener extends ListenerAdapter {
     private final CapabilityOrchestrator orchestrator;
     private final CQLSubscriber cqlSubscriber;
     private final JDAService jdaService;
+    private final MiroTokenStore miroTokenStore;
 
     @Lazy
     @Autowired
     public SlashCommandListener(CapabilityOrchestrator orchestrator,
                                 CQLSubscriber cqlSubscriber,
-                                JDAService jdaService) {
+                                JDAService jdaService,
+                                MiroTokenStore miroTokenStore) {
 
         this.orchestrator = orchestrator;
         this.cqlSubscriber = cqlSubscriber;
         this.jdaService = jdaService;
+        this.miroTokenStore = miroTokenStore;
     }
 
     @Override
@@ -40,7 +44,14 @@ public class SlashCommandListener extends ListenerAdapter {
 
         System.out.println(">>> trigger slash command event");
 
-        event.reply("got it\n").queue();
+        // a Miro command may carry the user's own token: save it, and only the user sees the reply
+        OptionMapping miroApiKey = event.getOption(MiroTokenStore.API_KEY_OPTION);
+        if (miroApiKey != null && !miroApiKey.getAsString().isBlank()) {
+            miroTokenStore.save(event.getUser().getId(), miroApiKey.getAsString().trim());
+            event.reply("got it (your Miro api_key is saved; next time you can leave it empty)\n").setEphemeral(true).queue();
+        } else {
+            event.reply("got it\n").queue();
+        }
 
         // print time
         System.out.println("[Time] " + new Date());
@@ -69,6 +80,8 @@ public class SlashCommandListener extends ListenerAdapter {
         // print options
         Map<String, String> optionMap = new HashMap<>();
         for (OptionMapping optionMapping : event.getOptions()) {
+            // never log or pass on the Miro token
+            if (MiroTokenStore.API_KEY_OPTION.equals(optionMapping.getName())) continue;
             optionMap.put(optionMapping.getName(), optionMapping.getAsString());
         }
         System.out.println("[Options] " + optionMap);

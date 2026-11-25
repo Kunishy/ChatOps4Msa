@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 public class MiroToolkit extends ToolkitFunction {
 
     private static final String NOT_CONNECTED =
-            "You have not connected Miro yet. Run /miro_connect and paste your own Miro access token.";
+            "You have not connected Miro yet. Fill in the api_key field with your own Miro access token, or run /miro_connect.";
 
     private final MiroTokenStore tokenStore;
     private final MiroClient miroClient;

@@ -13,6 +13,11 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class MiroTokenStore {
 
+    /** subcommand group of the Miro commands, i.e. the file name capability/devops-tool/miro.yml */
+    public static final String TOOL_NAME = "miro";
+    /** optional slash command option that carries the user's Miro token */
+    public static final String API_KEY_OPTION = "api_key";
+
     private final Map<String, String> tokenByUserId = new ConcurrentHashMap<>();
 
     public void save(String userId, String token) {

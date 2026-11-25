@@ -14,6 +14,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import ntou.soselab.chatops4msa.Service.MiroService.MiroTokenStore;
+
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -93,6 +95,7 @@ public class CQLRegister {
                 else subcommandData.addOption(OptionType.STRING, entry.getKey(), entry.getValue(), true);
             }
             subcommandData.addOptions(generateSubscribeOption());
+            if (MiroTokenStore.TOOL_NAME.equals(subCommandGroupName)) subcommandData.addOptions(generateMiroApiKeyOption());
 
             subCommandList.add(subcommandData);
             subCommandGroupMap.put(subCommandGroupName, subCommandList);
@@ -128,6 +131,15 @@ public class CQLRegister {
      */
     private OptionData generateSubscribeOption() {
         return new OptionData(OptionType.STRING, "subscribe", "cron expression (e.g. every day at 9 AM. [0 0 9 * * ?])", false);
+    }
+
+    /**
+     * Optional on every Miro command: the user's own Miro access token.
+     * When given, SlashCommandListener saves it for that user and keeps it out of the logs.
+     */
+    private OptionData generateMiroApiKeyOption() {
+        return new OptionData(OptionType.STRING, MiroTokenStore.API_KEY_OPTION,
+                "your Miro access token (only needed the first time or to replace it)", false);
     }
 
     private void checkCommandsStatusAndRestart(JDAService jdaService) {

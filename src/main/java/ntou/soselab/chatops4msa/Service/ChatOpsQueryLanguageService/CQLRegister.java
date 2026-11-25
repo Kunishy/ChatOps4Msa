@@ -13,9 +13,9 @@ import ntou.soselab.chatops4msa.Service.LowCodeService.CapabilityConfigLoader;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
 import ntou.soselab.chatops4msa.Service.MiroService.MiroTokenStore;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -53,6 +53,23 @@ public class CQLRegister {
         System.out.println("[DEBUG] upsert new commands...");
         for (Map.Entry<String, Map<String, List<SubcommandData>>> topEntry : generateCommandMap().entrySet()) {
             String topCommandName = topEntry.getKey();
+
+            // Discord rejects a whole command larger than 8000 characters (APPLICATION_COMMAND_TOO_LARGE).
+            // Then register one command per tool instead, e.g. /get-github issue, /get-sonarqube ...
+            // "get-github issue" still maps to the declared function name get-github-issue.
+            int commandSize = estimateCommandSize(topCommandName, topEntry.getValue());
+            if (commandSize > COMMAND_SIZE_LIMIT) {
+                System.out.println("[WARNING] /" + topCommandName + " is too large for Discord (~" + commandSize
+                        + " chars), registering it as /" + topCommandName + "-<tool> instead");
+                for (Map.Entry<String, List<SubcommandData>> midEntry : topEntry.getValue().entrySet()) {
+                    String toolDescription = configLoader.getDevOpsToolObj(midEntry.getKey()).getDescription();
+                    jda.upsertCommand(topCommandName + "-" + midEntry.getKey(), toolDescription)
+                            .addSubcommands(midEntry.getValue())
+                            .queue();
+                }
+                continue;
+            }
+
             CommandCreateAction commandCreateAction = jda.upsertCommand(topCommandName, topCommandName);
             for (Map.Entry<String, List<SubcommandData>> midEntry : topEntry.getValue().entrySet()) {
                 String subCommandGroupName = midEntry.getKey();
@@ -70,6 +87,30 @@ public class CQLRegister {
         jda.upsertCommand("unsubscribe_all_capability", "unsubscribe all the capabilities").queue();
         jda.upsertCommand("miro_connect", "connect your own Miro account (opens a private form for your token)").queue();
         jda.upsertCommand("miro_disconnect", "remove your Miro token from the bot").queue();
+    }
+
+    /** Discord's limit on the combined text of one command, see APPLICATION_COMMAND_TOO_LARGE */
+    private static final int COMMAND_SIZE_LIMIT = 7800; // a little below 8000 to be safe
+
+    /**
+     * Same counting as Discord: names, descriptions, option names/descriptions and choice names/values.
+     */
+    private int estimateCommandSize(String topCommandName, Map<String, List<SubcommandData>> groupMap) {
+        int size = topCommandName.length() * 2; // name + description (the description is the name)
+        for (Map.Entry<String, List<SubcommandData>> midEntry : groupMap.entrySet()) {
+            String toolDescription = configLoader.getDevOpsToolObj(midEntry.getKey()).getDescription();
+            size += midEntry.getKey().length() + (toolDescription == null ? 0 : toolDescription.length());
+            for (SubcommandData subcommand : midEntry.getValue()) {
+                size += subcommand.getName().length() + subcommand.getDescription().length();
+                for (OptionData option : subcommand.getOptions()) {
+                    size += option.getName().length() + option.getDescription().length();
+                    for (Command.Choice choice : option.getChoices()) {
+                        size += choice.getName().length() + choice.getAsString().length();
+                    }
+                }
+            }
+        }
+        return size;
     }
 
     /**
@@ -116,12 +157,14 @@ public class CQLRegister {
         return functionName.split("-")[2];
     }
 
+    /**
+     * The service names are offered by autocomplete (SlashCommandListener#onCommandAutoCompleteInteraction)
+     * instead of fixed choices: fixed choices were copied into every subcommand and pushed /get
+     * over Discord's 8000-character limit for one command.
+     */
     private OptionData generateServiceOption() {
-        OptionData serviceOption = new OptionData(OptionType.STRING, "service_name", "service name", true);
-        for (String serviceName : configLoader.getAllServiceNameList()) {
-            serviceOption.addChoice(serviceName, serviceName);
-        }
-        return serviceOption.addChoice("all_service", "all_service");
+        return new OptionData(OptionType.STRING, "service_name", "service name", true)
+                .setAutoComplete(true);
     }
 
     /**

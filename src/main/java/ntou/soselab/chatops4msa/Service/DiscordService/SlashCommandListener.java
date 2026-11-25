@@ -2,6 +2,7 @@ package ntou.soselab.chatops4msa.Service.DiscordService;
 
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.Role;
+import net.dv8tion.jda.api.events.interaction.command.CommandAutoCompleteInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 import net.dv8tion.jda.api.interactions.commands.OptionMapping;
@@ -9,6 +10,7 @@ import ntou.soselab.chatops4msa.Exception.CapabilityRoleException;
 import ntou.soselab.chatops4msa.Exception.ToolkitFunctionException;
 import ntou.soselab.chatops4msa.Service.CapabilityOrchestrator.CapabilityOrchestrator;
 import ntou.soselab.chatops4msa.Service.ChatOpsQueryLanguageService.CQLSubscriber;
+import ntou.soselab.chatops4msa.Service.LowCodeService.CapabilityConfigLoader;
 import ntou.soselab.chatops4msa.Service.MiroService.MiroTokenStore;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
@@ -22,18 +24,39 @@ public class SlashCommandListener extends ListenerAdapter {
     private final CQLSubscriber cqlSubscriber;
     private final JDAService jdaService;
     private final MiroTokenStore miroTokenStore;
+    private final CapabilityConfigLoader configLoader;
 
     @Lazy
     @Autowired
     public SlashCommandListener(CapabilityOrchestrator orchestrator,
                                 CQLSubscriber cqlSubscriber,
                                 JDAService jdaService,
-                                MiroTokenStore miroTokenStore) {
+                                MiroTokenStore miroTokenStore,
+                                CapabilityConfigLoader configLoader) {
 
         this.orchestrator = orchestrator;
         this.cqlSubscriber = cqlSubscriber;
         this.jdaService = jdaService;
         this.miroTokenStore = miroTokenStore;
+        this.configLoader = configLoader;
+    }
+
+    /**
+     * Suggests the service names for the service_name option while the user types.
+     */
+    @Override
+    public void onCommandAutoCompleteInteraction(CommandAutoCompleteInteractionEvent event) {
+        if (!"service_name".equals(event.getFocusedOption().getName())) return;
+
+        String typed = event.getFocusedOption().getValue().toLowerCase();
+        List<String> serviceNames = new ArrayList<>(configLoader.getAllServiceNameList());
+        serviceNames.add("all_service");
+
+        List<String> matches = serviceNames.stream()
+                .filter(name -> name.toLowerCase().contains(typed))
+                .limit(25) // Discord shows at most 25 suggestions
+                .toList();
+        event.replyChoiceStrings(matches).queue();
     }
 
     @Override

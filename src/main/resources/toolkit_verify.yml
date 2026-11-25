@@ -127,3 +127,6 @@ toolkit-sonar-project_extract:
 toolkit-sonar-score_distribution:
   - sonar_json
   - language
+toolkit-miro-create_sticky_note:
+  - board_id
+  - content

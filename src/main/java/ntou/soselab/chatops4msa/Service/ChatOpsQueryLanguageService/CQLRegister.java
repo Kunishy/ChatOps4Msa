@@ -66,6 +66,8 @@ public class CQLRegister {
 
         jda.upsertCommand("check_all_subscription", "check all the subscriptions").queue();
         jda.upsertCommand("unsubscribe_all_capability", "unsubscribe all the capabilities").queue();
+        jda.upsertCommand("miro_connect", "connect your own Miro account (opens a private form for your token)").queue();
+        jda.upsertCommand("miro_disconnect", "remove your Miro token from the bot").queue();
     }
 
     /**

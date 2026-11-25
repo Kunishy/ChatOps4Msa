@@ -35,6 +35,9 @@ public class SlashCommandListener extends ListenerAdapter {
     @Override
     public void onSlashCommandInteraction(SlashCommandInteractionEvent event) {
 
+        // handled by MiroConnectListener, which must give the first reply (a modal)
+        if (MiroConnectListener.COMMANDS.contains(event.getFullCommandName())) return;
+
         System.out.println(">>> trigger slash command event");
 
         event.reply("got it\n").queue();

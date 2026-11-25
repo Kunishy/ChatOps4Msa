@@ -1,0 +1,36 @@
+info:
+  version: 1.0.0
+  title: miro
+  description: Miro online whiteboard. Each user connects their own account with /miro_connect.
+
+low_code:
+  # No shared token here on purpose: every toolkit-miro-* call uses the Miro token
+  # of the Discord user who ran the command (see MiroConnectListener / MiroTokenStore).
+  property: {}
+
+  operation:
+    - name: get-miro-boards
+      parameter: null
+      description: |
+        List the Miro boards your own token can access (also checks that your connection works).
+      access: public
+      body:
+        - toolkit-miro-list_boards:
+            assign: boards_text
+        - toolkit-discord-text:
+            text: ${boards_text}
+
+    - name: create-miro-sticky_note
+      parameter:
+        board_id: board id (from /get miro boards or the board URL)
+        content: text of the sticky note
+      description: |
+        Add a sticky note to one of your Miro boards.
+      access: public
+      body:
+        - toolkit-miro-create_sticky_note:
+            board_id: ${board_id}
+            content: ${content}
+            assign: result_text
+        - toolkit-discord-text:
+            text: ${result_text}

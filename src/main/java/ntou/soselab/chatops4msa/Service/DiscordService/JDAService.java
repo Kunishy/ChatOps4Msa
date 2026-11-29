@@ -28,7 +28,8 @@ public class JDAService {
                       SlashCommandListener slashCommandListener,
                       MessageListener messageListener,
                       ButtonListener buttonListener,
-                      MiroConnectListener miroConnectListener) {
+                      MiroConnectListener miroConnectListener,
+                      ntou.soselab.chatops4msa.Service.EventStormingService.discord.StormCommandListener stormCommandListener) {
 
         final String APP_TOKEN = env.getProperty("discord.application.token");
         try {
@@ -39,6 +40,7 @@ public class JDAService {
                     .addEventListeners(messageListener)
                     .addEventListeners(buttonListener)
                     .addEventListeners(miroConnectListener)
+                    .addEventListeners(stormCommandListener)
                     .build()
                     .awaitReady();
 

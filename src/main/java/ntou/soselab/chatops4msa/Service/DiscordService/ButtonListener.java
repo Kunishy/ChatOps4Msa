@@ -40,6 +40,9 @@ public class ButtonListener extends ListenerAdapter {
     @Override
     public void onButtonInteraction(@NotNull ButtonInteractionEvent event) {
 
+        // EventStorming buttons are handled by StormCommandListener
+        if (event.getComponentId().startsWith("st:")) return;
+
         System.out.println(">>> trigger button interaction event");
 
         System.out.println("[TIME] " + new Date());

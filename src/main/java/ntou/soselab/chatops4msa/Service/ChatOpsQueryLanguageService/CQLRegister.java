@@ -87,6 +87,10 @@ public class CQLRegister {
         jda.upsertCommand("unsubscribe_all_capability", "unsubscribe all the capabilities").queue();
         jda.upsertCommand("miro_connect", "connect your own Miro account (opens a private form for your token)").queue();
         jda.upsertCommand("miro_disconnect", "remove your Miro token from the bot").queue();
+
+        // EventStorming commands, registered by hand (see StormCommands)
+        for (var command : ntou.soselab.chatops4msa.Service.EventStormingService.discord.StormCommands.definitions())
+            jda.upsertCommand(command).queue();
     }
 
     /** Discord's limit on the combined text of one command, see APPLICATION_COMMAND_TOO_LARGE */

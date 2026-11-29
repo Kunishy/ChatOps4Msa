@@ -1,0 +1,71 @@
+package ntou.soselab.chatops4msa.Service.EventStormingService.discord;
+
+import net.dv8tion.jda.api.interactions.commands.OptionType;
+import net.dv8tion.jda.api.interactions.commands.build.CommandData;
+import net.dv8tion.jda.api.interactions.commands.build.Commands;
+import net.dv8tion.jda.api.interactions.commands.build.OptionData;
+import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
+
+import java.util.List;
+import java.util.Set;
+
+/**
+ * EventStorming slash commands. Registered by hand (like /miro_connect), not generated from the
+ * low-code yml, so they never count toward the size of the generated /get, /set ... commands.
+ * Option names are ASCII; descriptions are in Chinese.
+ */
+public final class StormCommands {
+
+    private StormCommands() {
+    }
+
+    public static final Set<String> NAMES = Set.of("storm", "hotspot", "design", "fix", "agg", "check", "context", "export");
+
+    public static List<CommandData> definitions() {
+        OptionData stage = new OptionData(OptionType.STRING, "stage", "階段（預設 Big Picture）", false)
+                .addChoice("Big Picture", "big_picture")
+                .addChoice("Process Modeling", "process");
+        OptionData role = new OptionData(OptionType.STRING, "role", "這一場的角色", true)
+                .addChoice("主持人", "FACILITATOR")
+                .addChoice("領域專家", "DOMAIN_EXPERT")
+                .addChoice("參與者", "PARTICIPANT")
+                .addChoice("觀察者", "OBSERVER");
+        return List.of(
+                Commands.slash("storm", "EventStorming 場次").addSubcommands(
+                        new SubcommandData("start", "開一場 EventStorming：建立討論串並綁定 Miro 白板")
+                                .addOption(OptionType.STRING, "name", "場次名稱，例如「招募 Big Picture」", true)
+                                .addOption(OptionType.STRING, "board", "Miro board ID（網址 /board/ 後面那段）", true)
+                                .addOption(OptionType.STRING, "focus", "主軸：一句會議重點；沒寫就不檢查超出範圍", false)
+                                .addOptions(stage)
+                                .addOption(OptionType.STRING, "source", "接續的上一場版本，例如「招募 Big Picture v1」", false),
+                        new SubcommandData("join", "加入這一場：選出你的 Miro 帳號，並同意被記錄"),
+                        new SubcommandData("role", "指定角色（主持人限定）")
+                                .addOption(OptionType.USER, "user", "要指定的人", true)
+                                .addOptions(role),
+                        new SubcommandData("next", "進入下一步（主持人限定）"),
+                        new SubcommandData("close", "結束並鎖定這一場（主持人限定）")),
+                Commands.slash("hotspot", "Hot Spot").addSubcommands(
+                        new SubcommandData("add", "記錄一個 Hot Spot，並指定負責人與期限")
+                                .addOption(OptionType.STRING, "content", "Hot Spot 內容", true)
+                                .addOption(OptionType.USER, "owner", "負責人", false)
+                                .addOption(OptionType.STRING, "due", "期限 yyyy-mm-dd", false)),
+                Commands.slash("design", "Software Design").addSubcommands(
+                        new SubcommandData("start", "載入鎖定的 Process 版本，開一場 Software Design")
+                                .addOption(OptionType.STRING, "name", "場次名稱", true)
+                                .addOption(OptionType.STRING, "board", "Miro board ID", true)
+                                .addOption(OptionType.STRING, "source", "上一場版本，例如「面試流程 v1」", true)
+                                .addOption(OptionType.STRING, "focus", "主軸（不填就沿用上一場）", false)),
+                Commands.slash("fix", "對鎖定的版本做小修正並保留紀錄")
+                        .addOption(OptionType.STRING, "content", "修正內容", true),
+                Commands.slash("agg", "Aggregate").addSubcommands(
+                        new SubcommandData("propose", "提出 Aggregate 候選與理由，由主持人逐群決定")),
+                Commands.slash("check", "檢查").addSubcommands(
+                        new SubcommandData("rules", "檢查「事件→事件」「Command→Command」")),
+                Commands.slash("context", "Bounded Context").addSubcommands(
+                        new SubcommandData("add", "劃一個 Bounded Context")
+                                .addOption(OptionType.STRING, "name", "Context 名稱", true)
+                                .addOption(OptionType.STRING, "contains", "包含的 Aggregate 名稱，用逗號分隔", true)),
+                Commands.slash("export", "匯出").addSubcommands(
+                        new SubcommandData("backlog", "產生 user story 與 Given-When-Then 草稿（待人工審核）")));
+    }
+}

@@ -64,6 +64,8 @@ public class SlashCommandListener extends ListenerAdapter {
 
         // handled by MiroConnectListener, which must give the first reply (a modal)
         if (MiroConnectListener.COMMANDS.contains(event.getFullCommandName())) return;
+        // handled by StormCommandListener
+        if (ntou.soselab.chatops4msa.Service.EventStormingService.discord.StormCommands.NAMES.contains(event.getName())) return;
 
         System.out.println(">>> trigger slash command event");
 

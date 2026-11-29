@@ -41,3 +41,6 @@ src/main/resources/capability/secret.yml
 grafana/data/
 prometheus/data/
 rabbitmq/data/
+
+### EventStorming runtime data ###
+storm-data/

@@ -7,22 +7,26 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.OkHttp3ClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestTemplate;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Thin wrapper around the Miro REST API v2. Every call uses the token passed in,
  * so each Discord user acts on Miro as themselves.
+ * OkHttp is used because the JDK HttpURLConnection behind the default RestTemplate cannot send PATCH.
  */
 @Component
 public class MiroClient {
 
     private static final String BASE_URL = "https://api.miro.com/v2";
+    private static final String V1_URL = "https://api.miro.com/v1";
 
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RestTemplate restTemplate = new RestTemplate(new OkHttp3ClientHttpRequestFactory());
 
     /**
      * @return the "data" array of GET /v2/boards
@@ -36,10 +40,93 @@ public class MiroClient {
      * @return the created sticky note as JSON
      */
     public JSONObject createStickyNote(String token, String boardId, String content) {
-        JSONObject payload = new JSONObject()
-                .put("data", new JSONObject().put("content", content).put("shape", "square"));
+        return createStickyNote(token, boardId, content, "square", null, null, null);
+    }
+
+    public JSONObject createStickyNote(String token, String boardId, String content, String shape,
+                                       String fillColor, Double x, Double y) {
+        JSONObject data = new JSONObject().put("content", content).put("shape", shape);
+        JSONObject payload = new JSONObject().put("data", data);
+        if (fillColor != null) payload.put("style", new JSONObject().put("fillColor", fillColor));
+        if (x != null && y != null) payload.put("position", new JSONObject().put("x", x).put("y", y));
         String body = send(token, HttpMethod.POST, BASE_URL + "/boards/" + boardId + "/sticky_notes", payload.toString());
         return new JSONObject(body);
+    }
+
+    /**
+     * All items of one type on a board (sticky_note, frame, shape, text ...), following the cursor.
+     */
+    public List<JSONObject> listItems(String token, String boardId, String type) {
+        List<JSONObject> items = new ArrayList<>();
+        String cursor = null;
+        do {
+            String url = BASE_URL + "/boards/" + boardId + "/items?limit=50&type=" + type
+                    + (cursor == null ? "" : "&cursor=" + cursor);
+            JSONObject page = new JSONObject(send(token, HttpMethod.GET, url, null));
+            JSONArray data = page.optJSONArray("data");
+            if (data != null) for (int i = 0; i < data.length(); i++) items.add(data.getJSONObject(i));
+            cursor = page.optString("cursor", null);
+            if (cursor != null && cursor.isBlank()) cursor = null;
+        } while (cursor != null);
+        return items;
+    }
+
+    /**
+     * All connectors on a board, following the cursor.
+     */
+    public List<JSONObject> listConnectors(String token, String boardId) {
+        List<JSONObject> items = new ArrayList<>();
+        String cursor = null;
+        do {
+            String url = BASE_URL + "/boards/" + boardId + "/connectors?limit=50"
+                    + (cursor == null ? "" : "&cursor=" + cursor);
+            JSONObject page = new JSONObject(send(token, HttpMethod.GET, url, null));
+            JSONArray data = page.optJSONArray("data");
+            if (data != null) for (int i = 0; i < data.length(); i++) items.add(data.getJSONObject(i));
+            cursor = page.optString("cursor", null);
+            if (cursor != null && cursor.isBlank()) cursor = null;
+        } while (cursor != null);
+        return items;
+    }
+
+    /**
+     * Members of a board, used by /storm join so each person can say which Miro account is theirs.
+     */
+    public JSONArray listBoardMembers(String token, String boardId) {
+        String body = send(token, HttpMethod.GET, BASE_URL + "/boards/" + boardId + "/members?limit=50", null);
+        return new JSONObject(body).optJSONArray("data");
+    }
+
+    /**
+     * Changes a sticky's text and/or color. Only called after a person decided it.
+     */
+    public void updateSticky(String token, String boardId, String itemId, String content, String fillColor) {
+        JSONObject payload = new JSONObject();
+        if (content != null) payload.put("data", new JSONObject().put("content", content));
+        if (fillColor != null) payload.put("style", new JSONObject().put("fillColor", fillColor));
+        send(token, HttpMethod.PATCH, BASE_URL + "/boards/" + boardId + "/sticky_notes/" + itemId, payload.toString());
+    }
+
+    /**
+     * Moves a sticky into a frame (for example the parking lot). Only called after a person decided it.
+     */
+    public void moveStickyToFrame(String token, String boardId, String itemId, String frameId) {
+        JSONObject payload = new JSONObject().put("parent", new JSONObject().put("id", frameId));
+        send(token, HttpMethod.PATCH, BASE_URL + "/boards/" + boardId + "/sticky_notes/" + itemId, payload.toString());
+    }
+
+    /**
+     * Deletes an item. Only called after a person decided it.
+     */
+    public void deleteItem(String token, String boardId, String itemId) {
+        send(token, HttpMethod.DELETE, BASE_URL + "/boards/" + boardId + "/items/" + itemId, null);
+    }
+
+    /**
+     * Who owns this token (GET /v1/oauth-token).
+     */
+    public JSONObject tokenContext(String token) {
+        return new JSONObject(send(token, HttpMethod.GET, V1_URL + "/oauth-token", null));
     }
 
     private String send(String token, HttpMethod method, String url, String jsonBody) {
@@ -50,7 +137,7 @@ public class MiroClient {
 
         try {
             ResponseEntity<String> response = restTemplate.exchange(url, method, new HttpEntity<>(jsonBody, headers), String.class);
-            return response.getBody();
+            return response.getBody() == null ? "{}" : response.getBody();
         } catch (HttpStatusCodeException e) {
             throw new MiroApiException(e.getStatusCode().value());
         }
@@ -72,7 +159,7 @@ public class MiroClient {
         public String toUserMessage() {
             if (status == 401) return "Miro rejected your token (401). Run /miro_connect again with a valid token.";
             if (status == 403) return "Your Miro token lacks permission (403). Make sure the app has boards:read and boards:write.";
-            if (status == 404) return "Miro could not find that board (404). Check the board_id.";
+            if (status == 404) return "Miro could not find that board or item (404). Check the board_id.";
             if (status == 429) return "Miro rate limit reached (429). Try again later.";
             return "Miro API error (" + status + ").";
         }

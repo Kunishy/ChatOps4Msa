@@ -1,0 +1,123 @@
+package ntou.soselab.chatops4msa.Service.EventStormingService.board;
+
+import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Link;
+import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Session;
+import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Sticky;
+import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.StickyType;
+import ntou.soselab.chatops4msa.Service.MiroService.MiroClient;
+import ntou.soselab.chatops4msa.Service.MiroService.MiroTokenStore;
+import org.json.JSONObject;
+import org.springframework.stereotype.Component;
+
+import java.util.*;
+
+/**
+ * Reads the Miro board of a session with the facilitator's token and turns it into plain stickies.
+ * Frames whose title contains 停車場 (parking lot) or 答案 (answer key) are skipped by the checks.
+ */
+@Component
+public class BoardReader {
+
+    private final MiroClient miro;
+    private final MiroTokenStore tokens;
+
+    public BoardReader(MiroClient miro, MiroTokenStore tokens) {
+        this.miro = miro;
+        this.tokens = tokens;
+    }
+
+    /** The facilitator's Miro token, or null when they have not run /miro_connect since the bot started. */
+    public String token(Session session) {
+        return tokens.get(session.facilitatorId);
+    }
+
+    public BoardSnapshot read(Session session) {
+        String token = token(session);
+        if (token == null) throw new IllegalStateException("主持人還沒有連線 Miro，請先跑 /miro_connect。");
+
+        Map<String, String> frameTitles = new HashMap<>();
+        for (JSONObject frame : miro.listItems(token, session.boardId, "frame")) {
+            frameTitles.put(frame.optString("id"), stripHtml(frame.optJSONObject("data") == null ? "" : frame.getJSONObject("data").optString("title")));
+        }
+
+        List<Sticky> stickies = new ArrayList<>();
+        List<Sticky> parked = new ArrayList<>();
+        for (JSONObject item : miro.listItems(token, session.boardId, "sticky_note")) {
+            Sticky s = toSticky(item);
+            String frameTitle = s.parentFrameId == null ? "" : frameTitles.getOrDefault(s.parentFrameId, "");
+            if (frameTitle.contains("停車場") || frameTitle.toLowerCase().contains("parking")) parked.add(s);
+            else if (!frameTitle.contains("答案")) stickies.add(s);
+        }
+
+        List<Link> links = new ArrayList<>();
+        for (JSONObject c : miro.listConnectors(token, session.boardId)) {
+            Link link = new Link();
+            link.id = c.optString("id");
+            link.fromId = c.optJSONObject("startItem") == null ? null : c.getJSONObject("startItem").optString("id");
+            link.toId = c.optJSONObject("endItem") == null ? null : c.getJSONObject("endItem").optString("id");
+            if (link.fromId != null && link.toId != null) links.add(link);
+        }
+
+        String parkingFrameId = frameTitles.entrySet().stream()
+                .filter(e -> e.getValue().contains("停車場") || e.getValue().toLowerCase().contains("parking"))
+                .map(Map.Entry::getKey).findFirst().orElse(null);
+        return new BoardSnapshot(stickies, parked, links, parkingFrameId);
+    }
+
+    static Sticky toSticky(JSONObject item) {
+        Sticky s = new Sticky();
+        s.id = item.optString("id");
+        JSONObject data = item.optJSONObject("data");
+        s.text = stripHtml(data == null ? "" : data.optString("content"));
+        JSONObject style = item.optJSONObject("style");
+        s.color = style == null ? "" : style.optString("fillColor");
+        JSONObject pos = item.optJSONObject("position");
+        if (pos != null) {
+            s.x = pos.optDouble("x", 0);
+            s.y = pos.optDouble("y", 0);
+        }
+        JSONObject geometry = item.optJSONObject("geometry");
+        s.width = geometry == null ? 0 : geometry.optDouble("width", 0);
+        JSONObject createdBy = item.optJSONObject("createdBy");
+        s.authorMiroId = createdBy == null ? null : createdBy.optString("id", null);
+        JSONObject parent = item.optJSONObject("parent");
+        s.parentFrameId = parent == null ? null : parent.optString("id", null);
+        s.type = typeOf(s.color);
+        return s;
+    }
+
+    /** Color convention of this project (see the Big Picture assist document). */
+    public static StickyType typeOf(String color) {
+        if (color == null) return StickyType.OTHER;
+        return switch (color) {
+            case "orange" -> StickyType.EVENT;
+            case "blue", "light_blue", "dark_blue", "cyan" -> StickyType.COMMAND;
+            case "yellow" -> StickyType.ACTOR;
+            case "light_yellow" -> StickyType.EXTERNAL;
+            case "violet" -> StickyType.POLICY;
+            case "green", "light_green", "dark_green" -> StickyType.READ_MODEL;
+            case "pink", "light_pink", "red" -> StickyType.HOTSPOT;
+            default -> StickyType.OTHER;
+        };
+    }
+
+    /** Miro returns HTML such as &lt;p&gt;text&lt;/p&gt;; compare and store plain text only. */
+    public static String stripHtml(String html) {
+        if (html == null) return "";
+        return html.replaceAll("(?i)<br\\s*/?>", " ")
+                .replaceAll("<[^>]+>", "")
+                .replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<")
+                .replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'")
+                .replaceAll("\\s+", " ").trim();
+    }
+
+    public record BoardSnapshot(List<Sticky> stickies, List<Sticky> parked, List<Link> links, String parkingFrameId) {
+        public List<Sticky> ofType(StickyType type) {
+            return stickies.stream().filter(s -> s.type == type).toList();
+        }
+
+        public Optional<Sticky> byId(String id) {
+            return stickies.stream().filter(s -> s.id.equals(id)).findFirst();
+        }
+    }
+}

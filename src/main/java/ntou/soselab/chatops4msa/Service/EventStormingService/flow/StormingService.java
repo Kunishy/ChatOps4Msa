@@ -268,6 +268,7 @@ public class StormingService {
                 yield choiceLabel(a4) + (p == null || p.text == null ? "" : "「" + truncate(p.text, 24) + "」");
             }
             case "end" -> "yes".equals(a3) ? "結束 Brainstorming" : "再等等";
+            case "modeend" -> "結束模式投票";
             case "expand" -> "展開提醒";
             case "oi" -> "claim".equals(a4) ? "認領待辦" : "接受風險";
             case "riskall" -> "全部具名接受風險";
@@ -410,9 +411,10 @@ public class StormingService {
         msg.post(s, "這場要用新手模式還是熟悉模式？\n"
                         + "- 新手模式：每一類問題都逐張問，並附上為什麼。\n"
                         + "- 熟悉模式：只逐張問重複、超出範圍、意思不明，其他類型只提醒一句。\n"
-                        + "多數決，平手由主持人決定。",
+                        + "多數決，平手由主持人決定。主持人可以按［結束投票］直接定案，不用等所有人投完。",
                 List.of(btn(s, Button.primary(id(s, "mode", "NOVICE"), "新手模式")),
-                        btn(s, Button.secondary(id(s, "mode", "FAMILIAR"), "熟悉模式"))));
+                        btn(s, Button.secondary(id(s, "mode", "FAMILIAR"), "熟悉模式")),
+                        btn(s, Button.success(id(s, "modeend"), "結束投票"))));
         if (source != null) {
             StringBuilder sb = new StringBuilder("上一場是「" + source.id + "」。");
             List<OpenItem> open = source.openItems.stream().filter(o -> !"DONE".equals(o.status)).toList();
@@ -922,7 +924,17 @@ public class StormingService {
                 && !"grp".equals(action))
             return ButtonResult.reply("請先 /storm join 加入這一場。");
         switch (action) {
+            case "modeend" -> {
+                if (!s.isFacilitator(actor)) return ButtonResult.reply("由主持人結束投票。");
+                if (s.decisions.stream().anyMatch(d -> "MODE".equals(d.type)))
+                    return ButtonResult.reply("模式已經決定了（" + (s.mode == Mode.NOVICE ? "新手" : "熟悉") + "）。要改的話可以 /storm undo。");
+                String err = finalizeMode(s, actor);
+                if (err != null) return ButtonResult.reply(err);
+                return ButtonResult.done("→ 投票結束：這場用" + (s.mode == Mode.NOVICE ? "新手" : "熟悉") + "模式");
+            }
             case "mode" -> {
+                if (s.decisions.stream().anyMatch(d -> "MODE".equals(d.type)))
+                    return ButtonResult.reply("投票已經結束，這場用" + (s.mode == Mode.NOVICE ? "新手" : "熟悉") + "模式。");
                 s.modeVotes.put(actor, parts[3]);
                 store.save(s);
                 store.log(s.id, actor, "mode_vote", Map.of("mode", parts[3]));

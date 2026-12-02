@@ -19,7 +19,7 @@ public final class StormCommands {
     private StormCommands() {
     }
 
-    public static final Set<String> NAMES = Set.of("storm", "hotspot", "design", "fix", "agg", "check", "context", "export");
+    public static final Set<String> NAMES = Set.of("storm", "hotspot", "design", "fix", "agg", "check", "context", "export", "timeline");
 
     public static List<CommandData> definitions() {
         OptionData stage = new OptionData(OptionType.STRING, "stage", "階段（預設 Big Picture）", false)
@@ -43,7 +43,11 @@ public final class StormCommands {
                                 .addOption(OptionType.USER, "user", "要指定的人", true)
                                 .addOptions(role),
                         new SubcommandData("next", "進入下一步（主持人限定）"),
-                        new SubcommandData("close", "結束並鎖定這一場（主持人限定）")),
+                        new SubcommandData("close", "結束並鎖定這一場（主持人限定）"),
+                        new SubcommandData("undo", "還原最近一個動作（主持人，或做那個動作的人）"),
+                        new SubcommandData("history", "列出可以還原的動作")),
+                Commands.slash("timeline", "時間軸").addSubcommands(
+                        new SubcommandData("arrange", "依發生先後提出事件順序，主持人按套用後由 bot 排到白板上")),
                 Commands.slash("hotspot", "Hot Spot").addSubcommands(
                         new SubcommandData("add", "記錄一個 Hot Spot，並指定負責人與期限")
                                 .addOption(OptionType.STRING, "content", "Hot Spot 內容", true)

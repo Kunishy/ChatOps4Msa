@@ -32,9 +32,10 @@ public class StormingService {
     private final StormMessenger msg;
     private final MiroClient miro;
     private final StormDesignService design;
+    private final MiroEditor editor;
 
     public StormingService(StormStore store, BoardReader board, SimilarityService similarity, StormLlm llm,
-                           StormMessenger msg, MiroClient miro, StormDesignService design) {
+                           StormMessenger msg, MiroClient miro, StormDesignService design, MiroEditor editor) {
         this.store = store;
         this.board = board;
         this.similarity = similarity;
@@ -42,6 +43,7 @@ public class StormingService {
         this.msg = msg;
         this.miro = miro;
         this.design = design;
+        this.editor = editor;
     }
 
     /** What the Discord listener should do after a button or modal. */
@@ -61,6 +63,305 @@ public class StormingService {
 
     public Optional<Session> byThread(String threadId) {
         return store.byThread(threadId);
+    }
+
+    // =====================================================================
+    // public entry points: every action that changes something can be undone
+    // =====================================================================
+
+    public synchronized String join(Session s, String userId, String userName, String miroUserId, String miroName) {
+        return undoable(s, userId, "加入（" + userName + "）", live -> doJoin(live, userId, userName, miroUserId, miroName));
+    }
+
+    public synchronized String role(Session s, String actor, String targetId, String targetName, Role role) {
+        return undoable(s, actor, "把 " + targetName + " 設為" + roleLabel(role), live -> doRole(live, actor, targetId, targetName, role));
+    }
+
+    public synchronized String next(Session s, String actor) {
+        return undoable(s, actor, "進入下一步", live -> doNext(live, actor));
+    }
+
+    public synchronized String close(Session s, String actor) {
+        return undoable(s, actor, "結束並鎖定", live -> doClose(live, actor));
+    }
+
+    public synchronized String hotspotAdd(Session s, String actor, String text, String ownerId, String due) {
+        return undoable(s, actor, "新增 Hot Spot「" + truncate(text, 20) + "」", live -> doHotspotAdd(live, actor, text, ownerId, due));
+    }
+
+    public synchronized String fix(Session s, String actor, String text) {
+        return undoable(s, actor, "修正「" + truncate(text, 20) + "」", live -> doFix(live, actor, text));
+    }
+
+    public synchronized String aggPropose(Session s, String actor) {
+        return undoable(s, actor, "提出 Aggregate 候選", live -> design.propose(live, actor));
+    }
+
+    public synchronized String contextAdd(Session s, String actor, String name, String contains) {
+        return undoable(s, actor, "新增 Context「" + name + "」", live -> design.contextAdd(live, actor, name, contains));
+    }
+
+    /** Read-only: nothing to undo. */
+    public synchronized String checkRules(Session s) {
+        return design.checkRules(fresh(s), false);
+    }
+
+    /** Read-only (posts a file): nothing to undo. */
+    public synchronized String exportBacklog(Session s) {
+        return design.exportBacklog(fresh(s));
+    }
+
+    public synchronized String timelineArrange(Session s, String actor) {
+        return undoable(s, actor, "提出時間軸順序", live -> doTimelinePropose(live, actor));
+    }
+
+    public synchronized ButtonResult onButton(Session s, String actor, String actorName, String[] parts) {
+        String action = parts.length > 2 ? parts[2] : "";
+        // mode votes and Hot Spot votes are toggles: pressing again is their undo
+        if ("mode".equals(action) || "vote".equals(action)) return doButton(fresh(s), actor, actorName, parts);
+        return undoable(s, actor, buttonLabel(fresh(s), parts), live -> doButton(live, actor, actorName, parts));
+    }
+
+    public synchronized String onModal(Session s, String actor, String actorName, String[] parts, String text) {
+        String label = (parts.length > 4 && "modify".equals(parts[4]) ? "修改分群" : "拒絕分群") + "（" + truncate(text, 20) + "）";
+        return undoable(s, actor, label, live -> doModal(live, actor, actorName, parts, text));
+    }
+
+    // =====================================================================
+    // undo
+    // =====================================================================
+
+    /** Reverts the newest action: the board first (newest change first), then the session. */
+    public synchronized String undo(Session s, String actor) {
+        Session live = fresh(s);
+        if (live.undo.isEmpty()) return "沒有可以還原的動作。（開場本身不能還原，不要的場次直接 /storm close。）";
+        UndoRecord r = live.undo.get(live.undo.size() - 1);
+        if (!live.isFacilitator(actor) && !actor.equals(r.by)) return "只有主持人或做這個動作的人可以還原「" + r.label + "」。";
+
+        List<String> problems = new ArrayList<>();
+        Map<String, String> remap = new LinkedHashMap<>();
+        if (!r.miroOps.isEmpty()) {
+            String token = board.token(live);
+            if (token == null) problems.add("主持人沒有連線 Miro，白板上的變更沒有還原");
+            else remap = editor.revert(token, live.boardId, r.miroOps, problems);
+        }
+        r.versionsCreated.forEach(store::deleteVersion);
+        if (r.threadLocked) msg.unlock(live);
+
+        List<UndoRecord> remaining = new ArrayList<>(live.undo.subList(0, live.undo.size() - 1));
+        for (UndoRecord older : remaining) remapRecord(older, remap);
+        Step stepBefore = live.step;
+        Session restored;
+        try {
+            restored = restore(live, remapText(r.sessionBefore, remap), remaining);
+        } catch (Exception e) {
+            return "還原失敗：" + e.getMessage();
+        }
+        store.save(restored);
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("record", r.id);
+        detail.put("label", r.label);
+        detail.put("problems", problems);
+        store.log(restored.id, actor, "undo", detail);
+
+        StringBuilder sb = new StringBuilder("↩ 已還原：" + r.label + "（<@" + actor + ">）");
+        if (restored.step != stepBefore) sb.append("\n現在回到「").append(restored.step.label).append("」。");
+        if (!remap.isEmpty()) sb.append("\n被刪掉的便利貼已經重新建立（Miro 會給新的 id）。");
+        if (!problems.isEmpty()) sb.append("\n白板有部分沒有還原成功，請手動處理：").append(String.join("；", problems));
+        msg.post(restored, sb.toString());
+        return "已還原「" + r.label + "」。";
+    }
+
+    public synchronized String history(Session s) {
+        Session live = fresh(s);
+        if (live.undo.isEmpty()) return "目前沒有可以還原的動作。";
+        StringBuilder sb = new StringBuilder("可以還原的動作（最新的在最上面；/storm undo 每次還原最上面那一個）：");
+        java.text.SimpleDateFormat time = new java.text.SimpleDateFormat("HH:mm");
+        int n = 1;
+        for (int i = live.undo.size() - 1; i >= 0 && n <= 15; i--, n++) {
+            UndoRecord r = live.undo.get(i);
+            sb.append("\n").append(n).append(". ").append(r.label).append(" — <@").append(r.by).append("> ")
+                    .append(time.format(new Date(r.at)));
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Runs one action and, when it changed the session, the board, a version or the thread lock,
+     * pushes an undo record holding the state from before it.
+     */
+    private <T> T undoable(Session s, String actor, String label, java.util.function.Function<Session, T> action) {
+        Session live = fresh(s);
+        if (MiroEditor.active()) return action.apply(live);
+        String before = stateJson(live);
+        MiroEditor.Tracker tracker = MiroEditor.begin();
+        try {
+            T result = action.apply(live);
+            boolean changed = !before.equals(stateJson(live));
+            if (changed || !tracker.ops.isEmpty() || !tracker.versions.isEmpty() || tracker.threadLocked) {
+                UndoRecord r = new UndoRecord();
+                r.id = UUID.randomUUID().toString().substring(0, 8);
+                r.label = label;
+                r.by = actor;
+                r.at = System.currentTimeMillis();
+                r.sessionBefore = before;
+                r.miroOps = new ArrayList<>(tracker.ops);
+                r.versionsCreated = new ArrayList<>(tracker.versions);
+                r.threadLocked = tracker.threadLocked;
+                live.undo.add(r);
+                while (live.undo.size() > 50) live.undo.remove(0);
+                store.save(live);
+            }
+            return result;
+        } finally {
+            MiroEditor.end();
+        }
+    }
+
+    /** The newest stored copy of a session (an undo replaces the stored object). */
+    private Session fresh(Session s) {
+        return store.byId(s.id).orElse(s);
+    }
+
+    /** Session state without the undo stack and the polling counters, which undo keeps as they are. */
+    private String stateJson(Session s) {
+        com.fasterxml.jackson.databind.node.ObjectNode node = store.mapper().valueToTree(s);
+        node.remove("undo");
+        node.remove("stickyFirstSeen");
+        node.remove("lastSlowdownProposalAt");
+        return node.toString();
+    }
+
+    private Session restore(Session current, String beforeJson, List<UndoRecord> remaining) throws Exception {
+        com.fasterxml.jackson.databind.ObjectMapper m = store.mapper();
+        com.fasterxml.jackson.databind.node.ObjectNode node = (com.fasterxml.jackson.databind.node.ObjectNode) m.readTree(beforeJson);
+        com.fasterxml.jackson.databind.node.ObjectNode now = m.valueToTree(current);
+        node.set("undo", m.valueToTree(remaining));
+        node.set("stickyFirstSeen", now.get("stickyFirstSeen"));
+        node.set("lastSlowdownProposalAt", now.get("lastSlowdownProposalAt"));
+        return m.treeToValue(node, Session.class);
+    }
+
+    private static String remapText(String text, Map<String, String> remap) {
+        if (text == null || remap.isEmpty()) return text;
+        String out = text;
+        for (Map.Entry<String, String> e : remap.entrySet()) out = out.replace("\"" + e.getKey() + "\"", "\"" + e.getValue() + "\"");
+        return out;
+    }
+
+    private static void remapRecord(UndoRecord r, Map<String, String> remap) {
+        if (remap.isEmpty()) return;
+        r.sessionBefore = remapText(r.sessionBefore, remap);
+        for (MiroUndoOp o : r.miroOps) {
+            if (remap.containsKey(o.stickyId)) o.stickyId = remap.get(o.stickyId);
+            o.snapshot = remapText(o.snapshot, remap);
+        }
+    }
+
+    private String buttonLabel(Session s, String[] parts) {
+        String action = parts.length > 2 ? parts[2] : "";
+        String a3 = parts.length > 3 ? parts[3] : "";
+        String a4 = parts.length > 4 ? parts[4] : "";
+        return switch (action) {
+            case "p" -> {
+                Proposal p = s.proposals.stream().filter(x -> x.id.equals(a3)).findFirst().orElse(null);
+                yield choiceLabel(a4) + (p == null || p.text == null ? "" : "「" + truncate(p.text, 24) + "」");
+            }
+            case "end" -> "yes".equals(a3) ? "結束 Brainstorming" : "再等等";
+            case "expand" -> "展開提醒";
+            case "oi" -> "claim".equals(a4) ? "認領待辦" : "接受風險";
+            case "riskall" -> "全部具名接受風險";
+            case "cf" -> "確認第 " + a3 + " 段";
+            case "grp" -> "接受分群";
+            case "tl" -> "cancel".equals(a4) ? "不套用時間軸" : "套用時間軸";
+            case "recheck" -> "重新檢查";
+            default -> "按鈕 " + action;
+        };
+    }
+
+    // =====================================================================
+    // timeline (/timeline arrange)
+    // =====================================================================
+
+    /** Proposes an order for the events; nothing moves until the facilitator presses [套用到白板]. */
+    private String doTimelinePropose(Session s, String actor) {
+        Role role = s.roleOf(actor);
+        if (role == null || role == Role.OBSERVER) return "請先 /storm join 再排時間軸。";
+        if (s.stage == Stage.DESIGN) return "Software Design 不需要排時間軸。";
+        BoardSnapshot snap = snap(s);
+        if (snap == null) return "讀不到白板。";
+        List<Sticky> events = StormRules.byX(snap.ofType(StickyType.EVENT));
+        if (events.size() < 2) return "白板上的事件不到兩張，不需要排。";
+        StormLlm.TimelineProposal tp = llm.orderTimeline(s, events);
+        if (tp == null) return "這次沒有排出順序（LLM 沒有回傳可用的結果），可以再試一次。";
+
+        s.proposals.stream().filter(x -> "TIMELINE".equals(x.kind) && !x.resolved).forEach(x -> x.resolved = true);
+        Proposal p = proposal(s, "TIMELINE", null, tp.order(), "時間軸順序", 0);
+        p.messageId = "posted";
+        Map<String, Sticky> byId = new HashMap<>();
+        events.forEach(e -> byId.put(e.id, e));
+        List<String> current = events.stream().map(e -> e.id).toList();
+
+        StringBuilder sb = new StringBuilder("我建議的時間軸順序（由左到右；標 ↔ 的會移動位置）：");
+        int n = 1;
+        for (String id : tp.order()) {
+            Sticky e = byId.get(id);
+            sb.append("\n").append(n).append(". ").append(e == null ? id : e.text).append(current.indexOf(id) != n - 1 ? " ↔" : "");
+            n++;
+        }
+        for (String[] u : tp.unsure()) {
+            Sticky e = byId.get(u[0]);
+            if (e != null) sb.append("\n不確定：「").append(e.text).append("」").append(u[1].isBlank() ? "" : "：" + u[1]);
+        }
+        if (s.mode == Mode.NOVICE)
+            sb.append("\n為什麼：時間軸由左到右代表事件發生的先後。套用後我只改左右位置，原本的高度（泳道）不變。");
+        sb.append("\n要不要套用由主持人決定；套用後也可以用 /storm undo 還原。");
+        msg.post(s, sb.toString(), List.of(
+                Button.primary(id(s, "tl", p.id, "apply"), "套用到白板"),
+                Button.secondary(id(s, "tl", p.id, "cancel"), "不用")));
+        store.save(s);
+        return "已提出時間軸順序，請主持人決定是否套用。";
+    }
+
+    /** Moves events left to right in the proposed order; y (swimlane) stays. Only stickies in the same frame move. */
+    private String applyTimeline(Session s, Proposal p, String actor) {
+        BoardSnapshot snap = snap(s);
+        String token = board.token(s);
+        if (snap == null || token == null) return "讀不到白板，沒有套用。";
+        Map<String, Sticky> byId = new HashMap<>();
+        snap.stickies().forEach(x -> byId.put(x.id, x));
+        List<Sticky> ordered = p.stickyIds.stream().map(byId::get).filter(Objects::nonNull).toList();
+        if (ordered.isEmpty()) return "提案裡的事件都不在白板上了。";
+
+        Map<String, Long> perParent = new HashMap<>();
+        ordered.forEach(x -> perParent.merge(String.valueOf(x.parentFrameId), 1L, Long::sum));
+        String parent = Collections.max(perParent.entrySet(), Map.Entry.comparingByValue()).getKey();
+        List<Sticky> movable = ordered.stream().filter(x -> String.valueOf(x.parentFrameId).equals(parent)).toList();
+        int skipped = ordered.size() - movable.size();
+        double startX = movable.stream().mapToDouble(x -> x.x).min().orElse(0);
+        double spacing = Math.max(180, movable.stream().mapToDouble(x -> x.width).max().orElse(150) + 30);
+
+        int moved = 0;
+        List<String> failed = new ArrayList<>();
+        for (int i = 0; i < movable.size(); i++) {
+            Sticky st = movable.get(i);
+            double nx = startX + i * spacing;
+            if (Math.abs(nx - st.x) < 1) continue;
+            try {
+                editor.setPosition(token, s.boardId, st.id, nx, st.y, st.x, st.y);
+                moved++;
+            } catch (MiroClient.MiroApiException e) {
+                failed.add(st.text);
+            }
+        }
+        p.resolved = true;
+        decide(s, "TIMELINE_APPLY", p.stickyIds, "移動 " + moved + " 張", null, actor);
+        String note = "已依順序排好時間軸：移動了 " + moved + " 張"
+                + (skipped > 0 ? "；有 " + skipped + " 張不在同一個區塊（frame），沒有移動" : "")
+                + (failed.isEmpty() ? "" : "；有 " + failed.size() + " 張移動失敗：" + String.join("、", failed))
+                + "。要還原可以用 /storm undo。";
+        msg.post(s, note);
+        return note;
     }
 
     public Session start(String guildId, String channelId, String threadId, String userId, String userName,
@@ -138,7 +439,7 @@ public class StormingService {
         return out;
     }
 
-    public synchronized String join(Session s, String userId, String userName, String miroUserId, String miroName) {
+    private String doJoin(Session s, String userId, String userName, String miroUserId, String miroName) {
         Participant p = s.participants.getOrDefault(userId, new Participant());
         p.discordId = userId;
         p.name = userName;
@@ -151,7 +452,7 @@ public class StormingService {
         return "已加入「" + s.name + "」" + (miroName == null ? "" : "，Miro 帳號：" + miroName) + "。你在這場的發言與決定會被記錄。";
     }
 
-    public synchronized String role(Session s, String actor, String targetId, String targetName, Role role) {
+    private String doRole(Session s, String actor, String targetId, String targetName, Role role) {
         if (!s.isFacilitator(actor)) return "只有主持人可以指定角色。";
         Participant p = s.participants.getOrDefault(targetId, new Participant());
         p.discordId = targetId;
@@ -163,7 +464,7 @@ public class StormingService {
         return "已把 " + targetName + " 設為 " + roleLabel(role) + "。";
     }
 
-    public synchronized String next(Session s, String actor) {
+    private String doNext(Session s, String actor) {
         if (!s.isFacilitator(actor)) return "只有主持人可以進入下一步。";
         if (s.step == Step.CLOSED) return "這場已經結束。";
         if (s.decisions.stream().noneMatch(d -> "MODE".equals(d.type))) {
@@ -207,7 +508,7 @@ public class StormingService {
         return null;
     }
 
-    public synchronized String close(Session s, String actor) {
+    private String doClose(Session s, String actor) {
         if (!s.isFacilitator(actor)) return "只有主持人可以結束這場。";
         if (s.step == Step.CLOSED) return "這場已經結束。";
         List<OpenItem> unowned = s.openItems.stream().filter(o -> "OPEN".equals(o.status) && o.ownerId == null).toList();
@@ -254,6 +555,7 @@ public class StormingService {
             System.out.println("[Storm] summary failed: " + e.getClass().getSimpleName());
         }
         store.save(v);
+        MiroEditor.versionCreated(v.id);
         s.versionIds.add(v.id);
         s.step = Step.CLOSED;
         store.save(s);
@@ -276,9 +578,10 @@ public class StormingService {
             msg.post(s, sb.toString());
         }
         msg.lock(s);
+        MiroEditor.threadLocked();
     }
 
-    public synchronized String hotspotAdd(Session s, String actor, String text, String ownerId, String due) {
+    private String doHotspotAdd(Session s, String actor, String text, String ownerId, String due) {
         if (s.roleOf(actor) == null || s.roleOf(actor) == Role.OBSERVER) return "請先 /storm join 再新增 Hot Spot。";
         OpenItem o = new OpenItem();
         o.id = UUID.randomUUID().toString().substring(0, 6);
@@ -289,7 +592,7 @@ public class StormingService {
         String token = board.token(s);
         if (token != null) {
             try {
-                o.stickyId = miro.createStickyNote(token, s.boardId, text, "square", "pink", null, null).optString("id", null);
+                o.stickyId = editor.create(token, s.boardId, text, "pink");
             } catch (MiroClient.MiroApiException e) {
                 System.out.println("[Storm] could not add hot spot sticky: " + e.getStatus());
             }
@@ -301,7 +604,7 @@ public class StormingService {
                 + (due == null ? "" : "，期限 " + due) + (o.stickyId == null ? "" : "，也貼到白板上了") + "。";
     }
 
-    public synchronized String fix(Session s, String actor, String text) {
+    private String doFix(Session s, String actor, String text) {
         Role r = s.roleOf(actor);
         if (r != Role.FACILITATOR && r != Role.DOMAIN_EXPERT) return "只有主持人或領域專家可以修正已鎖定的內容。";
         decide(s, "FIX", List.of(), text, null, actor);
@@ -612,7 +915,7 @@ public class StormingService {
     // buttons and modals
     // =====================================================================
 
-    public synchronized ButtonResult onButton(Session s, String actor, String actorName, String[] parts) {
+    private ButtonResult doButton(Session s, String actor, String actorName, String[] parts) {
         String action = parts.length > 2 ? parts[2] : "";
         Role role = s.roleOf(actor);
         if (!"mode".equals(action) && !"vote".equals(action) && (role == null || role == Role.OBSERVER)
@@ -633,7 +936,7 @@ public class StormingService {
                 }
                 if (!s.isFacilitator(actor)) return ButtonResult.reply("由主持人決定是否結束。");
                 decide(s, "END_BRAINSTORM", List.of(), "結束", null, actor);
-                return new ButtonResult(next(s, actor), "→ 主持人結束了 Brainstorming", true, null);
+                return new ButtonResult(doNext(s, actor), "→ 主持人結束了 Brainstorming", true, null);
             }
             case "p" -> {
                 return onProposal(s, actor, actorName, parts[3], parts[4]);
@@ -700,13 +1003,24 @@ public class StormingService {
             case "grp" -> {
                 return design.onGroupButton(s, actor, actorName, parts);
             }
+            case "tl" -> {
+                Proposal p = s.proposals.stream().filter(x -> x.id.equals(parts[3]) && "TIMELINE".equals(x.kind)).findFirst().orElse(null);
+                if (p == null || p.resolved) return ButtonResult.reply("這個時間軸提案已經處理過了。");
+                if (!s.isFacilitator(actor)) return ButtonResult.reply("由主持人決定是否套用。");
+                if ("cancel".equals(parts[4])) {
+                    p.resolved = true;
+                    decide(s, "TIMELINE_CANCEL", List.of(), "不套用", null, actor);
+                    return ButtonResult.done("→ 主持人選擇不套用");
+                }
+                return new ButtonResult(applyTimeline(s, p, actor), "→ 主持人套用了這個順序", true, null);
+            }
             default -> {
                 return ButtonResult.reply("這個按鈕已失效。");
             }
         }
     }
 
-    public synchronized String onModal(Session s, String actor, String actorName, String[] parts, String text) {
+    private String doModal(Session s, String actor, String actorName, String[] parts, String text) {
         if (parts.length > 2 && "grp".equals(parts[2])) return design.onGroupModal(s, actor, actorName, parts, text);
         return "已收到。";
     }
@@ -719,32 +1033,32 @@ public class StormingService {
         try {
             switch (choice) {
                 case "merge" -> {
-                    for (String id : p.stickyIds.subList(1, p.stickyIds.size())) if (token != null) miro.deleteItem(token, s.boardId, id);
+                    for (String id : p.stickyIds.subList(1, p.stickyIds.size())) if (token != null) editor.delete(token, s.boardId, id);
                     decide(s, "MERGE", p.stickyIds, "保留第一張", null, actor);
                 }
                 case "keep" -> decide(s, "KEEP", p.stickyIds, "保留", null, actor);
                 case "skip" -> decide(s, "SKIP", p.stickyIds, "跳過", null, actor);
                 case "delete" -> {
-                    if (token != null) miro.deleteItem(token, s.boardId, p.stickyIds.get(0));
+                    if (token != null) editor.delete(token, s.boardId, p.stickyIds.get(0));
                     decide(s, "DELETE", p.stickyIds, "刪除", p.text, actor);
                 }
                 case "park" -> {
                     BoardSnapshot snap = snapQuiet(s);
                     String frame = snap == null ? null : snap.parkingFrameId();
-                    if (frame != null && token != null) miro.moveStickyToFrame(token, s.boardId, p.stickyIds.get(0), frame);
+                    if (frame != null && token != null) editor.moveToFrame(token, s.boardId, p.stickyIds.get(0), frame);
                     else miroNote = "（白板上沒有標題含「停車場」的 frame，請手動移過去）";
                     decide(s, "PARK", p.stickyIds, "移到停車場", null, actor);
                 }
                 case "recolor" -> {
-                    if (token != null) miro.updateSticky(token, s.boardId, p.stickyIds.get(0), null, "orange");
+                    if (token != null) editor.recolor(token, s.boardId, p.stickyIds.get(0), "orange");
                     decide(s, "RECOLOR", p.stickyIds, "orange", null, actor);
                 }
                 case "hotspot" -> {
-                    if (token != null) miro.updateSticky(token, s.boardId, p.stickyIds.get(0), null, "pink");
+                    if (token != null) editor.recolor(token, s.boardId, p.stickyIds.get(0), "pink");
                     decide(s, "TO_HOTSPOT", p.stickyIds, "pink", null, actor);
                 }
                 case "external" -> {
-                    if (token != null) miro.updateSticky(token, s.boardId, p.stickyIds.get(0), null, "light_yellow");
+                    if (token != null) editor.recolor(token, s.boardId, p.stickyIds.get(0), "light_yellow");
                     decide(s, "RECOLOR", p.stickyIds, "light_yellow", null, actor);
                 }
                 case "filled" -> decide(s, "GAP_FILLED", p.stickyIds, p.text, null, actor);

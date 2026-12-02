@@ -179,6 +179,8 @@ public final class StormModel {
         /** Questions found during voting, carried to the next session instead of being asked now. */
         public List<String> deferredQuestions = new ArrayList<>();
         public List<String> versionIds = new ArrayList<>();
+        /** Undo stack, newest last. /storm undo reverts the newest record. */
+        public List<UndoRecord> undo = new ArrayList<>();
 
         public boolean isFacilitator(String discordId) {
             Participant p = participants.get(discordId);
@@ -190,6 +192,36 @@ public final class StormModel {
             Participant p = participants.get(discordId);
             return p == null ? null : p.role;
         }
+    }
+
+    /**
+     * One undoable action: the session state before it, plus the reverse of every Miro change it made.
+     * Undo restores the board first (newest change first), then the session.
+     */
+    public static class UndoRecord {
+        public String id;
+        public String label;
+        public String by;
+        public long at;
+        public String sessionBefore;
+        public List<MiroUndoOp> miroOps = new ArrayList<>();
+        public List<String> versionsCreated = new ArrayList<>();
+        public boolean threadLocked;
+    }
+
+    /**
+     * Reverse of one Miro change.
+     * RESTORE: re-create a deleted sticky from snapshot; REPLACE: delete stickyId and re-create snapshot
+     * (used when a sticky was moved into another frame); SET_COLOR: put color back;
+     * SET_POSITION: put x/y back; DELETE: remove a sticky the action created.
+     */
+    public static class MiroUndoOp {
+        public String type;
+        public String stickyId;
+        public String snapshot;
+        public String color;
+        public Double x;
+        public Double y;
     }
 
     /** A locked snapshot, the starting point of the next session. */

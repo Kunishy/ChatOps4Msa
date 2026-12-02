@@ -78,6 +78,30 @@ public class OutputValidator {
         return new Checked<>(kept, problems);
     }
 
+    /**
+     * A full order of the events: known ids only, each once; ids the LLM left out keep their current
+     * relative order at the end. Returns null items when there is no order array at all.
+     */
+    public Checked<String> order(JSONObject out, List<String> currentOrder) {
+        List<String> problems = new ArrayList<>();
+        JSONArray arr = out == null ? null : out.optJSONArray("order");
+        if (arr == null) return new Checked<>(null, List.of("no order array"));
+        Set<String> known = new HashSet<>(currentOrder);
+        List<String> kept = new ArrayList<>();
+        for (int i = 0; i < arr.length(); i++) {
+            String id = arr.optString(i);
+            if (known.contains(id) && !kept.contains(id)) kept.add(id);
+            else problems.add("dropped " + id);
+        }
+        for (String id : currentOrder) {
+            if (!kept.contains(id)) {
+                kept.add(id);
+                problems.add("missing " + id);
+            }
+        }
+        return new Checked<>(kept, problems);
+    }
+
     /** Groups: known ids only, each sticky in at most one group, a reason for every group. */
     public Checked<JSONObject> groups(JSONObject out, Set<String> knownIds) {
         List<JSONObject> kept = new ArrayList<>();

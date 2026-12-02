@@ -94,6 +94,18 @@ public class StormMessenger {
         }
     }
 
+    /** Used when /storm undo reverts a /storm close. */
+    public void unlock(Session session) {
+        ThreadChannel t = thread(session);
+        if (t == null) return;
+        try {
+            t.getManager().setLocked(false).queue(ok -> {
+            }, err -> System.out.println("[Storm] could not unlock thread (needs Manage Threads)"));
+        } catch (Exception e) {
+            System.out.println("[Storm] could not unlock thread: " + e.getClass().getSimpleName());
+        }
+    }
+
     public static List<ActionRow> rows(List<Button> buttons) {
         List<ActionRow> rows = new ArrayList<>();
         for (int i = 0; i < buttons.size() && rows.size() < 5; i += 5)

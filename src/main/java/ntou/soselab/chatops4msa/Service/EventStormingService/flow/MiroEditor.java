@@ -1,0 +1,134 @@
+package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
+
+import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.MiroUndoOp;
+import ntou.soselab.chatops4msa.Service.MiroService.MiroClient;
+import org.json.JSONObject;
+import org.springframework.stereotype.Component;
+
+import java.util.*;
+
+/**
+ * Every change the bot makes to the Miro board goes through here. Each change records how to reverse it
+ * into the undo record of the action that is running (a per-thread tracker), and {@link #revert} applies
+ * those reversals newest first.
+ */
+@Component
+public class MiroEditor {
+
+    private static final ThreadLocal<Tracker> CURRENT = new ThreadLocal<>();
+
+    /** What the running action changed outside the session object. */
+    public static class Tracker {
+        public final List<MiroUndoOp> ops = new ArrayList<>();
+        public final List<String> versions = new ArrayList<>();
+        public boolean threadLocked;
+    }
+
+    public static boolean active() {
+        return CURRENT.get() != null;
+    }
+
+    public static Tracker begin() {
+        Tracker t = new Tracker();
+        CURRENT.set(t);
+        return t;
+    }
+
+    public static void end() {
+        CURRENT.remove();
+    }
+
+    public static void versionCreated(String versionId) {
+        Tracker t = CURRENT.get();
+        if (t != null) t.versions.add(versionId);
+    }
+
+    public static void threadLocked() {
+        Tracker t = CURRENT.get();
+        if (t != null) t.threadLocked = true;
+    }
+
+    private final MiroClient miro;
+
+    public MiroEditor(MiroClient miro) {
+        this.miro = miro;
+    }
+
+    public void delete(String token, String boardId, String stickyId) {
+        JSONObject snapshot = miro.getSticky(token, boardId, stickyId);
+        miro.deleteItem(token, boardId, stickyId);
+        record("RESTORE", stickyId, snapshot.toString(), null, null, null);
+    }
+
+    public void recolor(String token, String boardId, String stickyId, String color) {
+        JSONObject snapshot = miro.getSticky(token, boardId, stickyId);
+        JSONObject style = snapshot.optJSONObject("style");
+        String previous = style == null ? null : style.optString("fillColor", null);
+        miro.updateSticky(token, boardId, stickyId, null, color);
+        record("SET_COLOR", stickyId, null, previous, null, null);
+    }
+
+    public void moveToFrame(String token, String boardId, String stickyId, String frameId) {
+        JSONObject snapshot = miro.getSticky(token, boardId, stickyId);
+        miro.moveStickyToFrame(token, boardId, stickyId, frameId);
+        record("REPLACE", stickyId, snapshot.toString(), null, null, null);
+    }
+
+    public String create(String token, String boardId, String content, String color) {
+        String id = miro.createStickyNote(token, boardId, content, "square", color, null, null).optString("id", null);
+        if (id != null) record("DELETE", id, null, null, null, null);
+        return id;
+    }
+
+    public void setPosition(String token, String boardId, String stickyId, double x, double y, double previousX, double previousY) {
+        miro.updateStickyPosition(token, boardId, stickyId, x, y);
+        record("SET_POSITION", stickyId, null, null, previousX, previousY);
+    }
+
+    /**
+     * Reverses ops newest first. Re-created stickies get new ids from Miro; the returned map (old id to
+     * new id) is used to fix references in the session. Failures are collected, not thrown.
+     */
+    public Map<String, String> revert(String token, String boardId, List<MiroUndoOp> ops, List<String> problems) {
+        Map<String, String> remap = new LinkedHashMap<>();
+        for (int i = ops.size() - 1; i >= 0; i--) {
+            MiroUndoOp o = ops.get(i);
+            String id = remap.getOrDefault(o.stickyId, o.stickyId);
+            try {
+                switch (o.type) {
+                    case "RESTORE" -> {
+                        String created = miro.createStickyFromSnapshot(token, boardId, new JSONObject(o.snapshot));
+                        if (created != null) remap.put(o.stickyId, created);
+                    }
+                    case "REPLACE" -> {
+                        miro.deleteItem(token, boardId, id);
+                        String created = miro.createStickyFromSnapshot(token, boardId, new JSONObject(o.snapshot));
+                        if (created != null) remap.put(o.stickyId, created);
+                    }
+                    case "SET_COLOR" -> {
+                        if (o.color != null) miro.updateSticky(token, boardId, id, null, o.color);
+                    }
+                    case "SET_POSITION" -> miro.updateStickyPosition(token, boardId, id, o.x, o.y);
+                    case "DELETE" -> miro.deleteItem(token, boardId, id);
+                    default -> problems.add("unknown undo op " + o.type);
+                }
+            } catch (MiroClient.MiroApiException e) {
+                if (!("DELETE".equals(o.type) && e.getStatus() == 404)) problems.add(o.type + " " + o.stickyId + "：" + e.toUserMessage());
+            }
+        }
+        return remap;
+    }
+
+    private static void record(String type, String stickyId, String snapshot, String color, Double x, Double y) {
+        Tracker t = CURRENT.get();
+        if (t == null) return;
+        MiroUndoOp o = new MiroUndoOp();
+        o.type = type;
+        o.stickyId = stickyId;
+        o.snapshot = snapshot;
+        o.color = color;
+        o.x = x;
+        o.y = y;
+        t.ops.add(o);
+    }
+}

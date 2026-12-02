@@ -18,7 +18,6 @@ import net.dv8tion.jda.api.interactions.components.text.TextInput;
 import net.dv8tion.jda.api.interactions.components.text.TextInputStyle;
 import net.dv8tion.jda.api.interactions.modals.Modal;
 import net.dv8tion.jda.api.interactions.modals.ModalMapping;
-import ntou.soselab.chatops4msa.Service.EventStormingService.flow.StormDesignService;
 import ntou.soselab.chatops4msa.Service.EventStormingService.flow.StormingService;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Role;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Session;
@@ -42,12 +41,11 @@ import java.util.function.Supplier;
 public class StormCommandListener extends ListenerAdapter {
 
     private final StormingService storm;
-    private final StormDesignService design;
     private final ExecutorService workers = Executors.newFixedThreadPool(4);
 
-    public StormCommandListener(@Lazy StormingService storm, @Lazy StormDesignService design) {
+    /** Everything goes through StormingService so every state change gets an undo record. */
+    public StormCommandListener(@Lazy StormingService storm) {
         this.storm = storm;
-        this.design = design;
     }
 
     // ---------------- slash commands ----------------
@@ -106,10 +104,13 @@ public class StormCommandListener extends ListenerAdapter {
             case "hotspot add" -> async(event, () -> storm.hotspotAdd(s, user.getId(), str(event, "content"),
                     event.getOption("owner") == null ? null : event.getOption("owner").getAsUser().getId(), str(event, "due")));
             case "fix" -> event.reply(storm.fix(s, user.getId(), str(event, "content"))).setEphemeral(true).queue();
-            case "agg propose" -> async(event, () -> design.propose(s, user.getId()));
-            case "check rules" -> async(event, () -> design.checkRules(s, false));
-            case "context add" -> async(event, () -> design.contextAdd(s, user.getId(), str(event, "name"), str(event, "contains")));
-            case "export backlog" -> async(event, () -> design.exportBacklog(s));
+            case "storm undo" -> async(event, () -> storm.undo(s, user.getId()));
+            case "storm history" -> event.reply(storm.history(s)).setEphemeral(true).queue();
+            case "timeline arrange" -> async(event, () -> storm.timelineArrange(s, user.getId()));
+            case "agg propose" -> async(event, () -> storm.aggPropose(s, user.getId()));
+            case "check rules" -> async(event, () -> storm.checkRules(s));
+            case "context add" -> async(event, () -> storm.contextAdd(s, user.getId(), str(event, "name"), str(event, "contains")));
+            case "export backlog" -> async(event, () -> storm.exportBacklog(s));
             default -> event.reply("不認得的指令。").setEphemeral(true).queue();
         }
     }

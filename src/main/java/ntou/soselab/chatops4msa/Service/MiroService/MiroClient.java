@@ -116,6 +116,43 @@ public class MiroClient {
     }
 
     /**
+     * One sticky with everything needed to re-create it (content, style, position, geometry, parent).
+     */
+    public JSONObject getSticky(String token, String boardId, String itemId) {
+        return new JSONObject(send(token, HttpMethod.GET, BASE_URL + "/boards/" + boardId + "/sticky_notes/" + itemId, null));
+    }
+
+    /**
+     * Re-creates a sticky from a {@link #getSticky} snapshot (used by undo). Returns the new item id;
+     * Miro gives re-created items a new id.
+     */
+    public String createStickyFromSnapshot(String token, String boardId, JSONObject snapshot) {
+        JSONObject payload = new JSONObject();
+        JSONObject data = snapshot.optJSONObject("data");
+        payload.put("data", new JSONObject()
+                .put("content", data == null ? "" : data.optString("content", ""))
+                .put("shape", data == null ? "square" : data.optString("shape", "square")));
+        JSONObject style = snapshot.optJSONObject("style");
+        if (style != null && style.has("fillColor")) payload.put("style", new JSONObject().put("fillColor", style.getString("fillColor")));
+        JSONObject pos = snapshot.optJSONObject("position");
+        if (pos != null) payload.put("position", new JSONObject().put("x", pos.optDouble("x", 0)).put("y", pos.optDouble("y", 0)));
+        JSONObject geometry = snapshot.optJSONObject("geometry");
+        if (geometry != null && geometry.has("width")) payload.put("geometry", new JSONObject().put("width", geometry.getDouble("width")));
+        JSONObject parent = snapshot.optJSONObject("parent");
+        if (parent != null && parent.has("id")) payload.put("parent", new JSONObject().put("id", parent.getString("id")));
+        String body = send(token, HttpMethod.POST, BASE_URL + "/boards/" + boardId + "/sticky_notes", payload.toString());
+        return new JSONObject(body).optString("id", null);
+    }
+
+    /**
+     * Moves a sticky within its current parent (x/y in the same coordinates the board returned).
+     */
+    public void updateStickyPosition(String token, String boardId, String itemId, double x, double y) {
+        JSONObject payload = new JSONObject().put("position", new JSONObject().put("x", x).put("y", y));
+        send(token, HttpMethod.PATCH, BASE_URL + "/boards/" + boardId + "/sticky_notes/" + itemId, payload.toString());
+    }
+
+    /**
      * Deletes an item. Only called after a person decided it.
      */
     public void deleteItem(String token, String boardId, String itemId) {

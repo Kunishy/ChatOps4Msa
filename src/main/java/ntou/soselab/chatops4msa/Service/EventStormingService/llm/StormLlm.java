@@ -55,6 +55,29 @@ public class StormLlm {
     public record Story(String commandId, String story, List<String> criteria) {
     }
 
+    /** order: every event id once, left to right; unsure: [id, reason]. */
+    public record TimelineProposal(List<String> order, List<String[]> unsure) {
+    }
+
+    /** A left-to-right order for the events (the "排時間軸" step). Nothing moves until a person applies it. */
+    public TimelineProposal orderTimeline(Session session, List<Sticky> eventsByX) {
+        Map<String, String> values = ctx.base(session);
+        values.put("events", ctx.stickies(eventsByX));
+        Raw raw = call(session, "order_timeline", values);
+        if (raw == null) return null;
+        List<String> current = eventsByX.stream().map(s -> s.id).toList();
+        OutputValidator.Checked<String> checked = validator.order(raw.json, current);
+        raw.log(callLog, session, checked.summary());
+        if (checked.items() == null) return null;
+        List<String[]> unsure = new ArrayList<>();
+        JSONArray arr = raw.json.optJSONArray("unsure");
+        if (arr != null) for (int i = 0; i < arr.length(); i++) {
+            JSONObject u = arr.optJSONObject(i);
+            if (u != null && current.contains(u.optString("id"))) unsure.add(new String[]{u.optString("id"), u.optString("reason", "")});
+        }
+        return new TimelineProposal(checked.items(), unsure);
+    }
+
     // ---------- tasks ----------
 
     /** Noise labels for a batch of stickies (scope, granularity, question, not event, unclear, color, external). */

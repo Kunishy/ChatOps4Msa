@@ -68,6 +68,20 @@ public class StormStore {
         write(dir.resolve("versions").resolve(safe(version.id) + ".json"), version);
     }
 
+    /** Used when /storm undo reverts a /storm close. */
+    public synchronized void deleteVersion(String id) {
+        versions.remove(id);
+        try {
+            Files.deleteIfExists(dir.resolve("versions").resolve(safe(id) + ".json"));
+        } catch (IOException e) {
+            System.out.println("[Storm] could not delete version " + id + ": " + e.getMessage());
+        }
+    }
+
+    public Optional<Session> byId(String id) {
+        return Optional.ofNullable(sessions.get(id));
+    }
+
     public Optional<Session> byThread(String threadId) {
         return sessions.values().stream().filter(s -> threadId != null && threadId.equals(s.threadId)).findFirst();
     }

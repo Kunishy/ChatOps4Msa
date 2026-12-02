@@ -15,6 +15,10 @@
     <description>ChatOps4Msa</description>
     <properties>
         <java.version>17</java.version>
+        <!-- jackson-core/databind/dataformat-yaml below are 2.15.0; without this, Spring Boot 3.0.6 keeps
+             jackson-annotations (and the other Jackson modules) at 2.14.2, and databind 2.15 + annotations 2.14
+             fails with NoSuchFieldError READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE when reading enums -->
+        <jackson-bom.version>2.15.0</jackson-bom.version>
     </properties>
     <dependencies>
         <dependency>

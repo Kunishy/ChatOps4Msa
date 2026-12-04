@@ -153,6 +153,16 @@ public class MiroClient {
     }
 
     /**
+     * Resizes and moves a frame. x and y are the frame's new center on the board.
+     */
+    public void updateFrame(String token, String boardId, String frameId, double x, double y, double width, double height) {
+        JSONObject payload = new JSONObject()
+                .put("position", new JSONObject().put("x", x).put("y", y))
+                .put("geometry", new JSONObject().put("width", width).put("height", height));
+        send(token, HttpMethod.PATCH, BASE_URL + "/boards/" + boardId + "/frames/" + frameId, payload.toString());
+    }
+
+    /**
      * Deletes an item. Only called after a person decided it.
      */
     public void deleteItem(String token, String boardId, String itemId) {

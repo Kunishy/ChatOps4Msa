@@ -90,6 +90,7 @@ public final class StormModel {
         public double x;
         public double y;
         public double width;
+        public double height;
         public String authorMiroId;
         public String parentFrameId;
     }

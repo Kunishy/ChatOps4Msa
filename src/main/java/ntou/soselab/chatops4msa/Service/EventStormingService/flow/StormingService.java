@@ -6,6 +6,7 @@ import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader.B
 import ntou.soselab.chatops4msa.Service.EventStormingService.check.SimilarityService;
 import ntou.soselab.chatops4msa.Service.EventStormingService.check.StormRules;
 import ntou.soselab.chatops4msa.Service.EventStormingService.llm.StormLlm;
+import ntou.soselab.chatops4msa.Service.EventStormingService.llm.TimelinePlan;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.*;
 import ntou.soselab.chatops4msa.Service.EventStormingService.store.StormStore;
 import ntou.soselab.chatops4msa.Service.MiroService.MiroClient;
@@ -284,7 +285,10 @@ public class StormingService {
     // timeline (/timeline arrange)
     // =====================================================================
 
-    /** Proposes an order for the events; nothing moves until the facilitator presses [套用到白板]. */
+    /**
+     * Proposes a timeline for the whole board: phases and columns of events, orange stickies that are not events,
+     * and other stickies attached to their event. Nothing moves until the facilitator presses [套用到白板].
+     */
     private String doTimelinePropose(Session s, String actor) {
         Role role = s.roleOf(actor);
         if (role == null || role == Role.OBSERVER) return "請先 /storm join 再排時間軸。";
@@ -293,72 +297,67 @@ public class StormingService {
         if (snap == null) return "讀不到白板。";
         List<Sticky> events = StormRules.byX(snap.ofType(StickyType.EVENT));
         if (events.size() < 2) return "白板上的事件不到兩張，不需要排。";
-        StormLlm.TimelineProposal tp = llm.orderTimeline(s, events);
-        if (tp == null) return "這次沒有排出順序（LLM 沒有回傳可用的結果），可以再試一次。";
+        Set<String> eventFrames = new HashSet<>();
+        events.forEach(e -> eventFrames.add(String.valueOf(e.parentFrameId)));
+        List<Sticky> others = StormRules.byX(snap.stickies().stream()
+                .filter(x -> x.type != StickyType.EVENT && eventFrames.contains(String.valueOf(x.parentFrameId))).toList());
+        TimelinePlan plan = llm.planTimeline(s, events, others);
+        if (plan == null) return "這次沒有排出時間軸（LLM 沒有回傳可用的結果），可以再試一次。";
+        TimelineLayout.Result layout = TimelineLayout.compute(plan, snap.stickies(), snap.frames());
 
         s.proposals.stream().filter(x -> "TIMELINE".equals(x.kind) && !x.resolved).forEach(x -> x.resolved = true);
-        Proposal p = proposal(s, "TIMELINE", null, tp.order(), "時間軸順序", 0);
+        Proposal p = proposal(s, "TIMELINE", null, plan.eventIdsInOrder(), plan.toJson(), 0);
         p.messageId = "posted";
-        Map<String, Sticky> byId = new HashMap<>();
-        events.forEach(e -> byId.put(e.id, e));
-        List<String> current = events.stream().map(e -> e.id).toList();
-
-        StringBuilder sb = new StringBuilder("我建議的時間軸順序（由左到右；標 ↔ 的會移動位置）：");
-        int n = 1;
-        for (String id : tp.order()) {
-            Sticky e = byId.get(id);
-            sb.append("\n").append(n).append(". ").append(e == null ? id : e.text).append(current.indexOf(id) != n - 1 ? " ↔" : "");
-            n++;
-        }
-        for (String[] u : tp.unsure()) {
-            Sticky e = byId.get(u[0]);
-            if (e != null) sb.append("\n不確定：「").append(e.text).append("」").append(u[1].isBlank() ? "" : "：" + u[1]);
-        }
-        if (s.mode == Mode.NOVICE)
-            sb.append("\n為什麼：時間軸由左到右代表事件發生的先後。套用後我只改左右位置，原本的高度（泳道）不變。");
-        sb.append("\n要不要套用由主持人決定；套用後也可以用 /storm undo 還原。");
-        msg.post(s, sb.toString(), List.of(
+        String text = TimelineLayout.proposalText(plan, snap.stickies(), layout, s.mode)
+                + "\n要不要套用由主持人決定；套用後可以用 /storm undo 還原。";
+        msg.post(s, text, List.of(
                 Button.primary(id(s, "tl", p.id, "apply"), "套用到白板"),
                 Button.secondary(id(s, "tl", p.id, "cancel"), "不用")));
         store.save(s);
-        return "已提出時間軸順序，請主持人決定是否套用。";
+        return "已提出時間軸，請主持人決定是否套用。";
     }
 
-    /** Moves events left to right in the proposed order; y (swimlane) stays. Only stickies in the same frame move. */
+    /**
+     * Moves the stickies to the proposed layout, computed again from the board as it is now (stickies that were
+     * deleted are skipped, new ones go under the timeline). Grows the frame first when needed; all of it is undoable.
+     */
     private String applyTimeline(Session s, Proposal p, String actor) {
         BoardSnapshot snap = snap(s);
         String token = board.token(s);
         if (snap == null || token == null) return "讀不到白板，沒有套用。";
+        TimelinePlan plan = TimelinePlan.fromJson(p.text);
+        TimelineLayout.Result layout = TimelineLayout.compute(plan, snap.stickies(), snap.frames());
+        if (layout.moves().isEmpty()) {
+            p.resolved = true;
+            return "白板已經是這個排法了，沒有需要移動的便利貼。";
+        }
+        if (layout.growsFrame()) {
+            BoardReader.Frame frame = snap.frames().get(layout.frameId());
+            try {
+                editor.resizeFrame(token, s.boardId, frame, layout.newWidth(), layout.newHeight());
+            } catch (MiroClient.MiroApiException e) {
+                return "白板框沒辦法加大（" + e.toUserMessage() + "），所以沒有移動任何便利貼。可以先手動把白板框拉大，再按一次。";
+            }
+        }
         Map<String, Sticky> byId = new HashMap<>();
         snap.stickies().forEach(x -> byId.put(x.id, x));
-        List<Sticky> ordered = p.stickyIds.stream().map(byId::get).filter(Objects::nonNull).toList();
-        if (ordered.isEmpty()) return "提案裡的事件都不在白板上了。";
-
-        Map<String, Long> perParent = new HashMap<>();
-        ordered.forEach(x -> perParent.merge(String.valueOf(x.parentFrameId), 1L, Long::sum));
-        String parent = Collections.max(perParent.entrySet(), Map.Entry.comparingByValue()).getKey();
-        List<Sticky> movable = ordered.stream().filter(x -> String.valueOf(x.parentFrameId).equals(parent)).toList();
-        int skipped = ordered.size() - movable.size();
-        double startX = movable.stream().mapToDouble(x -> x.x).min().orElse(0);
-        double spacing = Math.max(180, movable.stream().mapToDouble(x -> x.width).max().orElse(150) + 30);
-
         int moved = 0;
         List<String> failed = new ArrayList<>();
-        for (int i = 0; i < movable.size(); i++) {
-            Sticky st = movable.get(i);
-            double nx = startX + i * spacing;
-            if (Math.abs(nx - st.x) < 1) continue;
+        for (TimelineLayout.Move m : layout.moves()) {
             try {
-                editor.setPosition(token, s.boardId, st.id, nx, st.y, st.x, st.y);
+                editor.setPosition(token, s.boardId, m.id(), m.x(), m.y(), m.fromX(), m.fromY());
                 moved++;
             } catch (MiroClient.MiroApiException e) {
-                failed.add(st.text);
+                failed.add(byId.get(m.id()) == null ? m.id() : byId.get(m.id()).text);
             }
         }
         p.resolved = true;
         decide(s, "TIMELINE_APPLY", p.stickyIds, "移動 " + moved + " 張", null, actor);
-        String note = "已依順序排好時間軸：移動了 " + moved + " 張"
-                + (skipped > 0 ? "；有 " + skipped + " 張不在同一個區塊（frame），沒有移動" : "")
+        String note = "已排好時間軸：移動了 " + moved + " 張"
+                + (layout.growsFrame() ? "，白板框加大到 " + Math.round(layout.newWidth()) + "×" + Math.round(layout.newHeight()) : "")
+                + (layout.sideRow().isEmpty() ? "" : "；時間軸下方那一排是沒有排進時間軸的 " + layout.sideRow().size() + " 張")
+                + (layout.notInFrame().isEmpty() ? "" : "；有 " + layout.notInFrame().size() + " 張事件不在同一個白板框裡，沒有移動")
+                + (layout.gone().isEmpty() ? "" : "；有 " + layout.gone().size() + " 張提案裡的事件已經不在白板上")
                 + (failed.isEmpty() ? "" : "；有 " + failed.size() + " 張移動失敗：" + String.join("、", failed))
                 + "。要還原可以用 /storm undo。";
         msg.post(s, note);
@@ -514,7 +513,7 @@ public class StormingService {
         if (!s.isFacilitator(actor)) return "只有主持人可以結束這場。";
         if (s.step == Step.CLOSED) return "這場已經結束。";
         List<OpenItem> unowned = s.openItems.stream().filter(o -> "OPEN".equals(o.status) && o.ownerId == null).toList();
-        long pending = s.proposals.stream().filter(p -> !p.resolved && !"MODE".equals(p.kind)).count();
+        long pending = s.proposals.stream().filter(p -> !p.resolved && !"MODE".equals(p.kind) && !"TIMELINE".equals(p.kind)).count();
         if (!unowned.isEmpty() || pending > 0) {
             for (OpenItem o : unowned)
                 msg.post(s, "未處理：" + o.text + "\n要有人認領，或由主持人／領域專家具名接受風險。",

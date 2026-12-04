@@ -1,5 +1,6 @@
 package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
 
+import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.MiroUndoOp;
 import ntou.soselab.chatops4msa.Service.MiroService.MiroClient;
 import org.json.JSONObject;
@@ -86,6 +87,18 @@ public class MiroEditor {
     }
 
     /**
+     * Grows or shrinks a frame while its top-left corner stays put, so the stickies in it do not move
+     * (their positions are relative to that corner).
+     */
+    public void resizeFrame(String token, String boardId, BoardReader.Frame frame, double width, double height) {
+        double left = frame.x() - frame.width() / 2, topY = frame.y() - frame.height() / 2;
+        miro.updateFrame(token, boardId, frame.id(), left + width / 2, topY + height / 2, width, height);
+        JSONObject before = new JSONObject().put("x", frame.x()).put("y", frame.y())
+                .put("width", frame.width()).put("height", frame.height());
+        record("SET_FRAME", frame.id(), before.toString(), null, null, null);
+    }
+
+    /**
      * Reverses ops newest first. Re-created stickies get new ids from Miro; the returned map (old id to
      * new id) is used to fix references in the session. Failures are collected, not thrown.
      */
@@ -109,6 +122,10 @@ public class MiroEditor {
                         if (o.color != null) miro.updateSticky(token, boardId, id, null, o.color);
                     }
                     case "SET_POSITION" -> miro.updateStickyPosition(token, boardId, id, o.x, o.y);
+                    case "SET_FRAME" -> {
+                        JSONObject f = new JSONObject(o.snapshot);
+                        miro.updateFrame(token, boardId, id, f.getDouble("x"), f.getDouble("y"), f.getDouble("width"), f.getDouble("height"));
+                    }
                     case "DELETE" -> miro.deleteItem(token, boardId, id);
                     default -> problems.add("unknown undo op " + o.type);
                 }

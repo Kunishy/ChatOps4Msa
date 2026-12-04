@@ -55,27 +55,34 @@ public class StormLlm {
     public record Story(String commandId, String story, List<String> criteria) {
     }
 
-    /** order: every event id once, left to right; unsure: [id, reason]. */
-    public record TimelineProposal(List<String> order, List<String[]> unsure) {
-    }
-
-    /** A left-to-right order for the events (the "排時間軸" step). Nothing moves until a person applies it. */
-    public TimelineProposal orderTimeline(Session session, List<Sticky> eventsByX) {
+    /**
+     * A proposed timeline for the "排時間軸" step, in two calls: (1) phases, and every sticky to a phase, off
+     * the timeline, or attached to an event; (2) the order inside each phase. Asking for one 75-item order in
+     * one call made models leave out branch events and push them to the end. Stickies go out under short
+     * aliases (e1, o1): 19-digit Miro ids made the model drop or repeat ids. Nothing moves until a person applies it.
+     */
+    public TimelinePlan planTimeline(Session session, List<Sticky> eventsByX, List<Sticky> others) {
+        TimelinePlan.Draft draft = new TimelinePlan.Draft(eventsByX, others);
         Map<String, String> values = ctx.base(session);
-        values.put("events", ctx.stickies(eventsByX));
-        Raw raw = call(session, "order_timeline", values);
-        if (raw == null) return null;
-        List<String> current = eventsByX.stream().map(s -> s.id).toList();
-        OutputValidator.Checked<String> checked = validator.order(raw.json, current);
-        raw.log(callLog, session, checked.summary());
-        if (checked.items() == null) return null;
-        List<String[]> unsure = new ArrayList<>();
-        JSONArray arr = raw.json.optJSONArray("unsure");
-        if (arr != null) for (int i = 0; i < arr.length(); i++) {
-            JSONObject u = arr.optJSONObject(i);
-            if (u != null && current.contains(u.optString("id"))) unsure.add(new String[]{u.optString("id"), u.optString("reason", "")});
+        values.put("events", draft.eventLines());
+        values.put("others", draft.otherLines());
+        Raw phases = call(session, "timeline_phases", values);
+        if (phases == null) return null;
+        boolean ok = draft.readPhases(phases.json);
+        phases.log(callLog, session, !ok ? "rejected: no phases or fewer than half of the events answered"
+                : draft.problems().isEmpty() ? "ok" : String.join("; ", draft.problems()));
+        if (!ok) return null;
+
+        Map<String, String> orderValues = ctx.base(session);
+        orderValues.put("phases", draft.phaseLines());
+        Raw order = call(session, "timeline_order", orderValues);
+        int before = draft.problems().size();
+        draft.readOrder(order == null ? null : order.json);   // without an answer, each phase keeps board order
+        if (order != null) {
+            List<String> added = draft.problems().subList(before, draft.problems().size());
+            order.log(callLog, session, added.isEmpty() ? "ok" : String.join("; ", added));
         }
-        return new TimelineProposal(checked.items(), unsure);
+        return draft.finish();
     }
 
     // ---------- tasks ----------

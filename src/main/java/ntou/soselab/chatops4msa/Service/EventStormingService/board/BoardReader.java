@@ -10,6 +10,8 @@ import org.json.JSONObject;
 import org.springframework.stereotype.Component;
 
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Reads the Miro board of a session with the facilitator's token and turns it into plain stickies.
@@ -36,8 +38,15 @@ public class BoardReader {
         if (token == null) throw new IllegalStateException("主持人還沒有連線 Miro，請先跑 /miro_connect。");
 
         Map<String, String> frameTitles = new HashMap<>();
+        Map<String, Frame> frames = new HashMap<>();
         for (JSONObject frame : miro.listItems(token, session.boardId, "frame")) {
-            frameTitles.put(frame.optString("id"), stripHtml(frame.optJSONObject("data") == null ? "" : frame.getJSONObject("data").optString("title")));
+            String title = stripHtml(frame.optJSONObject("data") == null ? "" : frame.getJSONObject("data").optString("title"));
+            frameTitles.put(frame.optString("id"), title);
+            JSONObject pos = frame.optJSONObject("position");
+            JSONObject geo = frame.optJSONObject("geometry");
+            frames.put(frame.optString("id"), new Frame(frame.optString("id"), title,
+                    pos == null ? 0 : pos.optDouble("x", 0), pos == null ? 0 : pos.optDouble("y", 0),
+                    geo == null ? 0 : geo.optDouble("width", 0), geo == null ? 0 : geo.optDouble("height", 0)));
         }
 
         List<Sticky> stickies = new ArrayList<>();
@@ -61,7 +70,7 @@ public class BoardReader {
         String parkingFrameId = frameTitles.entrySet().stream()
                 .filter(e -> e.getValue().contains("停車場") || e.getValue().toLowerCase().contains("parking"))
                 .map(Map.Entry::getKey).findFirst().orElse(null);
-        return new BoardSnapshot(stickies, parked, links, parkingFrameId);
+        return new BoardSnapshot(stickies, parked, links, parkingFrameId, frames);
     }
 
     static Sticky toSticky(JSONObject item) {
@@ -78,6 +87,7 @@ public class BoardReader {
         }
         JSONObject geometry = item.optJSONObject("geometry");
         s.width = geometry == null ? 0 : geometry.optDouble("width", 0);
+        s.height = geometry == null ? 0 : geometry.optDouble("height", 0);
         JSONObject createdBy = item.optJSONObject("createdBy");
         s.authorMiroId = createdBy == null ? null : createdBy.optString("id", null);
         JSONObject parent = item.optJSONObject("parent");
@@ -101,17 +111,45 @@ public class BoardReader {
         };
     }
 
-    /** Miro returns HTML such as &lt;p&gt;text&lt;/p&gt;; compare and store plain text only. */
+    /**
+     * Miro returns HTML such as &lt;p&gt;text&lt;/p&gt; and writes full-width punctuation as numeric entities
+     * (「？」 comes back as &amp;#xff1f;); compare and store plain text only.
+     */
     public static String stripHtml(String html) {
         if (html == null) return "";
-        return html.replaceAll("(?i)<br\\s*/?>", " ")
-                .replaceAll("<[^>]+>", "")
-                .replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<")
-                .replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'")
-                .replaceAll("\\s+", " ").trim();
+        String text = html.replaceAll("(?i)<br\\s*/?>", " ").replaceAll("<[^>]+>", "");
+        text = decodeNumericEntities(text)
+                .replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">")
+                .replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&");
+        return text.replaceAll("\\s+", " ").trim();
     }
 
-    public record BoardSnapshot(List<Sticky> stickies, List<Sticky> parked, List<Link> links, String parkingFrameId) {
+    private static final Pattern NUMERIC_ENTITY = Pattern.compile("&#(x[0-9a-fA-F]+|[0-9]+);");
+
+    private static String decodeNumericEntities(String text) {
+        Matcher m = NUMERIC_ENTITY.matcher(text);
+        StringBuilder out = new StringBuilder();
+        while (m.find()) {
+            String code = m.group(1);
+            int cp;
+            try {
+                cp = code.startsWith("x") ? Integer.parseInt(code.substring(1), 16) : Integer.parseInt(code);
+            } catch (NumberFormatException e) {
+                cp = -1;
+            }
+            String decoded = Character.isValidCodePoint(cp) ? new String(Character.toChars(cp)) : m.group();
+            m.appendReplacement(out, Matcher.quoteReplacement(decoded));
+        }
+        m.appendTail(out);
+        return out.toString();
+    }
+
+    /** A frame: position is its center on the board; children's positions are relative to its top-left corner. */
+    public record Frame(String id, String title, double x, double y, double width, double height) {
+    }
+
+    public record BoardSnapshot(List<Sticky> stickies, List<Sticky> parked, List<Link> links, String parkingFrameId,
+                                Map<String, Frame> frames) {
         public List<Sticky> ofType(StickyType type) {
             return stickies.stream().filter(s -> s.type == type).toList();
         }

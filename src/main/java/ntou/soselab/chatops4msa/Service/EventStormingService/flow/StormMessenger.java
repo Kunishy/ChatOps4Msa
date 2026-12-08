@@ -71,6 +71,18 @@ public class StormMessenger {
         action.queue();
     }
 
+    /** Text with a select menu on the first row and buttons below it. */
+    public void postMenu(Session session, String text, StringSelectMenu menu, List<Button> buttons) {
+        ThreadChannel t = thread(session);
+        if (t == null) return;
+        List<String> parts = split(text);
+        for (int i = 0; i < parts.size() - 1; i++) t.sendMessage(parts.get(i)).queue();
+        List<ActionRow> rows = new ArrayList<>();
+        if (menu != null) rows.add(ActionRow.of(menu));
+        rows.addAll(rows(buttons));
+        t.sendMessage(parts.get(parts.size() - 1)).setComponents(rows).queue();
+    }
+
     public static FileUpload file(String name, String content) {
         return FileUpload.fromData(content.getBytes(StandardCharsets.UTF_8), name);
     }

@@ -62,8 +62,18 @@ public class StormLlm {
      * aliases (e1, o1): 19-digit Miro ids made the model drop or repeat ids. Nothing moves until a person applies it.
      */
     public TimelinePlan planTimeline(Session session, List<Sticky> eventsByX, List<Sticky> others) {
+        return planTimeline(session, session.focus, eventsByX, others);
+    }
+
+    /**
+     * The same for a locked Big Picture version read at the start of a Process Modelling session: the 主軸 that
+     * decides what is out of scope is the version's, not the new session's narrower one.
+     */
+    public TimelinePlan planTimeline(Session session, String focus, List<Sticky> eventsByX, List<Sticky> others) {
+        String focusLine = focus == null || focus.isBlank() ? "（未提供）" : focus;
         TimelinePlan.Draft draft = new TimelinePlan.Draft(eventsByX, others);
         Map<String, String> values = ctx.base(session);
+        values.put("focus", focusLine);
         values.put("events", draft.eventLines());
         values.put("others", draft.otherLines());
         Raw phases = call(session, "timeline_phases", values);
@@ -74,6 +84,7 @@ public class StormLlm {
         if (!ok) return null;
 
         Map<String, String> orderValues = ctx.base(session);
+        orderValues.put("focus", focusLine);
         orderValues.put("phases", draft.phaseLines());
         Raw order = call(session, "timeline_order", orderValues);
         int before = draft.problems().size();

@@ -18,7 +18,11 @@ import java.util.*;
 public record TimelinePlan(List<Phase> phases, List<Note> off, Map<String, String> attach, List<Note> unsure,
                            List<String> wrongColor, List<String> problems) {
 
-    public record Phase(String name, List<List<String>> columns) {
+    /** scope: the model's one line on where the phase starts and ends (「從…到…」); empty in plans stored without it. */
+    public record Phase(String name, List<List<String>> columns, String scope) {
+        public Phase(String name, List<List<String>> columns) {
+            this(name, columns, "");
+        }
     }
 
     public record Note(String id, String reason) {
@@ -264,7 +268,7 @@ public record TimelinePlan(List<Phase> phases, List<Note> off, Map<String, Strin
             if (columns.isEmpty()) readOrder(null);
             List<Phase> phases = new ArrayList<>();
             for (int p = 0; p < phaseNames.size(); p++)
-                if (!columns.get(p).isEmpty()) phases.add(new Phase(phaseNames.get(p), columns.get(p)));
+                if (!columns.get(p).isEmpty()) phases.add(new Phase(phaseNames.get(p), columns.get(p), phaseScopes.get(p)));
             return new TimelinePlan(phases, off, attach, unsure, wrongColor, problems);
         }
 
@@ -312,7 +316,7 @@ public record TimelinePlan(List<Phase> phases, List<Note> off, Map<String, Strin
         for (Phase p : phases) {
             JSONArray cs = new JSONArray();
             for (List<String> c : p.columns) cs.put(new JSONArray(c));
-            ps.put(new JSONObject().put("name", p.name).put("columns", cs));
+            ps.put(new JSONObject().put("name", p.name).put("scope", p.scope == null ? "" : p.scope).put("columns", cs));
         }
         return new JSONObject()
                 .put("phases", ps)
@@ -337,7 +341,7 @@ public record TimelinePlan(List<Phase> phases, List<Note> off, Map<String, Strin
                 for (int j = 0; j < arr.length(); j++) c.add(arr.getString(j));
                 columns.add(c);
             }
-            phases.add(new Phase(p.getString("name"), columns));
+            phases.add(new Phase(p.getString("name"), columns, p.optString("scope", "")));
         }
         Map<String, String> attach = new LinkedHashMap<>();
         JSONObject a = o.optJSONObject("attach");

@@ -81,6 +81,22 @@ public class MiroEditor {
         return id;
     }
 
+    /** A new frame; undo deletes it (after the stickies made in it, which are newer). */
+    public String createFrame(String token, String boardId, String title, double x, double y, double width, double height) {
+        String id = miro.createFrame(token, boardId, title, x, y, width, height);
+        if (id != null) record("DELETE", id, null, null, null, null);
+        return id;
+    }
+
+    /** A copy of a sticky's text and color inside a frame; x and y relative to the frame's top-left corner. */
+    public String createInFrame(String token, String boardId, String frameId, String text, String color,
+                                double x, double y, double width) {
+        String content = text == null ? "" : text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+        String id = miro.createStickyInFrame(token, boardId, frameId, content, color, x, y, width);
+        if (id != null) record("DELETE", id, null, null, null, null);
+        return id;
+    }
+
     public void setPosition(String token, String boardId, String stickyId, double x, double y, double previousX, double previousY) {
         miro.updateStickyPosition(token, boardId, stickyId, x, y);
         record("SET_POSITION", stickyId, null, null, previousX, previousY);

@@ -182,6 +182,16 @@ public final class StormModel {
         /** Questions found during voting, carried to the next session instead of being asked now. */
         public List<String> deferredQuestions = new ArrayList<>();
         public List<String> versionIds = new ArrayList<>();
+        /** The /timeline plan (TimelinePlan JSON) last applied to the board; saved with the locked version. */
+        public String timeline;
+        /**
+         * Process Modelling from a Big Picture version: the segments offered to pick from (TimelinePlan JSON,
+         * the version's own timeline or one made at the start), the segment picked (1-based, 0 = none yet) and
+         * the frame the bot made for it. While workFrameId is set the bot reads only the stickies in that frame.
+         */
+        public String sourcePlan;
+        public int pickedSegment;
+        public String workFrameId;
         /** Undo stack, newest last. /storm undo reverts the newest record. */
         public List<UndoRecord> undo = new ArrayList<>();
 
@@ -244,5 +254,9 @@ public final class StormModel {
         public List<BoundedContext> contexts = new ArrayList<>();
         public List<String> deferredQuestions = new ArrayList<>();
         public String summary;
+        /** The applied /timeline plan (TimelinePlan JSON), null when the session never applied one. */
+        public String timeline;
+        /** Hot Spot sticky id to the number of votes it got. Empty in versions locked before votes were kept. */
+        public Map<String, Integer> votes = new LinkedHashMap<>();
     }
 }

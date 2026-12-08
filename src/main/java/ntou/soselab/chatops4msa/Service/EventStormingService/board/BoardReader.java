@@ -49,22 +49,28 @@ public class BoardReader {
                     geo == null ? 0 : geo.optDouble("width", 0), geo == null ? 0 : geo.optDouble("height", 0)));
         }
 
+        // a session working in a frame the bot made reads only that frame (the rest is the earlier session's wall);
+        // if someone deleted the frame, the whole board again
+        String only = session.workFrameId != null && frames.containsKey(session.workFrameId) ? session.workFrameId : null;
         List<Sticky> stickies = new ArrayList<>();
         List<Sticky> parked = new ArrayList<>();
         for (JSONObject item : miro.listItems(token, session.boardId, "sticky_note")) {
             Sticky s = toSticky(item);
             String frameTitle = s.parentFrameId == null ? "" : frameTitles.getOrDefault(s.parentFrameId, "");
             if (frameTitle.contains("停車場") || frameTitle.toLowerCase().contains("parking")) parked.add(s);
-            else if (!frameTitle.contains("答案")) stickies.add(s);
+            else if (!frameTitle.contains("答案") && (only == null || only.equals(s.parentFrameId))) stickies.add(s);
         }
 
+        Set<String> kept = new HashSet<>();
+        stickies.forEach(s -> kept.add(s.id));
         List<Link> links = new ArrayList<>();
         for (JSONObject c : miro.listConnectors(token, session.boardId)) {
             Link link = new Link();
             link.id = c.optString("id");
             link.fromId = c.optJSONObject("startItem") == null ? null : c.getJSONObject("startItem").optString("id");
             link.toId = c.optJSONObject("endItem") == null ? null : c.getJSONObject("endItem").optString("id");
-            if (link.fromId != null && link.toId != null) links.add(link);
+            if (link.fromId != null && link.toId != null
+                    && (only == null || (kept.contains(link.fromId) && kept.contains(link.toId)))) links.add(link);
         }
 
         String parkingFrameId = frameTitles.entrySet().stream()

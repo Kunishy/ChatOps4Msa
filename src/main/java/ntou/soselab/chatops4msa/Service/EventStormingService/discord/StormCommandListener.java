@@ -186,6 +186,17 @@ public class StormCommandListener extends ListenerAdapter {
             return;
         }
 
+        if (parts.length > 3 && "bf".equals(parts[2]) && "write".equals(parts[3])) {
+            if (!s.isFacilitator(actor)) {
+                event.reply("主軸由主持人寫。").setEphemeral(true).queue();
+                return;
+            }
+            TextInput focus = TextInput.create("reason", "一句話寫這場要拉近的範圍", TextInputStyle.SHORT)
+                    .setRequired(true).setMaxLength(200).build();
+            event.replyModal(Modal.create("stm:" + s.id + ":bf:write", "這場的主軸").addComponents(ActionRow.of(focus)).build()).queue();
+            return;
+        }
+
         event.deferReply(true).queue();
         Message message = event.getMessage();
         workers.submit(() -> {
@@ -224,7 +235,9 @@ public class StormCommandListener extends ListenerAdapter {
         Message message = event.getMessage();
         workers.submit(() -> {
             String r = storm.onModal(found.get(), event.getUser().getId(), event.getUser().getName(), parts, text);
-            if (message != null) editMessage(message, "→ " + event.getUser().getName() + "：" + ("modify".equals(parts[4]) ? "修改" : "拒絕"), true, null);
+            // the 主軸 form keeps the segment menu: a segment can still be picked to bring its stickies over
+            if (message != null && "bf".equals(parts[2])) editMessage(message, "→ " + event.getUser().getName() + " 自己寫了主軸", false, null);
+            else if (message != null) editMessage(message, "→ " + event.getUser().getName() + "：" + ("modify".equals(parts[4]) ? "修改" : "拒絕"), true, null);
             event.getHook().sendMessage(r).queue();
         });
     }
@@ -253,6 +266,10 @@ public class StormCommandListener extends ListenerAdapter {
             showDemo(event, id.substring(4));
             return;
         }
+        if (id.startsWith("sts:")) {
+            pickSegment(event, id.substring(4));
+            return;
+        }
         if (!id.startsWith("stj:")) return;
         Optional<Session> found = storm.byThread(event.getChannel().getId());
         if (found.isEmpty() || event.getSelectedOptions().isEmpty()) {
@@ -277,6 +294,32 @@ public class StormCommandListener extends ListenerAdapter {
         ReplyCallbackAction reply = event.reply(StormOpening.demoText(t, false)).setEphemeral(true);
         if (png != null) reply = reply.addFiles(FileUpload.fromData(png, t.id + ".png"));
         reply.queue();
+    }
+
+    /** "選一段": the segment of the Big Picture version this Process Modelling session zooms into. */
+    private void pickSegment(StringSelectInteractionEvent event, String sessionId) {
+        Optional<Session> found = storm.byThread(event.getChannel().getId());
+        int number;
+        try {
+            number = Integer.parseInt(event.getValues().get(0));
+        } catch (RuntimeException e) {
+            number = 0;
+        }
+        if (found.isEmpty() || !found.get().id.equals(sessionId) || number <= 0) {
+            event.reply("這個選單已失效。").setEphemeral(true).queue();
+            return;
+        }
+        int picked = number;
+        event.deferReply(true).queue();
+        workers.submit(() -> {
+            String r;
+            try {
+                r = storm.pickSegment(found.get(), event.getUser().getId(), picked);
+            } catch (Exception e) {
+                r = "處理失敗：" + e.getMessage();
+            }
+            event.getHook().sendMessage(r).queue();
+        });
     }
 
     // ---------------- helpers ----------------

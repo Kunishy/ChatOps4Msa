@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><link rel="stylesheet" href="demo.css">
+<style>
+.g{display:grid;gap:6px}
+.c{border:0.5px solid var(--border-strong);border-radius:6px;padding:6px 8px;font-size:12px;line-height:1.5;color:var(--text-primary)}
+.c b{display:block;font-weight:700;font-size:11px;color:var(--text-secondary)}
+</style></head><body>
+<div class="fr">
+<div class="ft">[Software Design] 面試 — Aggregate Design Canvas：面試</div>
+<div class="g" style="grid-template-columns:repeat(3,1fr)">
+<div class="c"><b>1 名稱</b>面試</div>
+<div class="c" style="grid-column:span 2"><b>2 描述</b>一位候選人的一場面試，管時間、面試官和狀態</div>
+<div class="c" style="grid-column:span 3"><b>3 狀態怎麼變</b>待排定 → 已排定 →（已改期 → 已排定）→ 已完成／未出席／已取消</div>
+<div class="c"><b>4 一定要守的規則</b>同一時段一位面試官只排一場；24 小時內不能改期；最多改期一次</div>
+<div class="c"><b>5 事後補救的規則</b>候選人未出席 → HR 隔天聯絡；面試官請假 → 通知 HR 重排</div>
+<div class="c"><b>6 處理的指令</b>安排面試、改期面試、結束面試、取消面試</div>
+<div class="c"><b>7 產生的事件</b>面試已排定、面試已改期、面試已完成、候選人未出席</div>
+<div class="c"><b>8 流量</b>平常每天約 20 場、旺季約 100 場；同一場很少兩人同時改，衝突機率低</div>
+<div class="c"><b>9 大小</b>一場約 3–6 個事件，活約 2 週</div>
+</div>
+</div>
+<div class="foot">範例資料：招募 → 面試，不是你們的白板</div>
+</body></html>

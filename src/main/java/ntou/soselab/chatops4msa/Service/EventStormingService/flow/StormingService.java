@@ -1,6 +1,7 @@
 package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
 
 import net.dv8tion.jda.api.interactions.components.buttons.Button;
+import net.dv8tion.jda.api.interactions.components.selections.StringSelectMenu;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader.BoardSnapshot;
 import ntou.soselab.chatops4msa.Service.EventStormingService.check.SimilarityService;
@@ -8,6 +9,7 @@ import ntou.soselab.chatops4msa.Service.EventStormingService.check.StormRules;
 import ntou.soselab.chatops4msa.Service.EventStormingService.llm.StormLlm;
 import ntou.soselab.chatops4msa.Service.EventStormingService.llm.TimelinePlan;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.*;
+import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormTemplate;
 import ntou.soselab.chatops4msa.Service.EventStormingService.store.StormStore;
 import ntou.soselab.chatops4msa.Service.MiroService.MiroClient;
 import org.json.JSONArray;
@@ -95,24 +97,29 @@ public class StormingService {
     }
 
     public synchronized String aggPropose(Session s, String actor) {
+        if (demoOnly(s) != null) return demoOnly(s);
         return undoable(s, actor, "提出 Aggregate 候選", live -> design.propose(live, actor));
     }
 
     public synchronized String contextAdd(Session s, String actor, String name, String contains) {
+        if (demoOnly(s) != null) return demoOnly(s);
         return undoable(s, actor, "新增 Context「" + name + "」", live -> design.contextAdd(live, actor, name, contains));
     }
 
     /** Read-only: nothing to undo. */
     public synchronized String checkRules(Session s) {
+        if (demoOnly(s) != null) return demoOnly(s);
         return design.checkRules(fresh(s), false);
     }
 
     /** Read-only (posts a file): nothing to undo. */
     public synchronized String exportBacklog(Session s) {
+        if (demoOnly(s) != null) return demoOnly(s);
         return design.exportBacklog(fresh(s));
     }
 
     public synchronized String timelineArrange(Session s, String actor) {
+        if (demoOnly(s) != null) return demoOnly(s);
         return undoable(s, actor, "提出時間軸順序", live -> doTimelinePropose(live, actor));
     }
 
@@ -365,11 +372,12 @@ public class StormingService {
     }
 
     public Session start(String guildId, String channelId, String threadId, String userId, String userName,
-                         String name, String boardId, String focus, Stage stage, String source) {
+                         String name, String boardId, String focus, Stage stage, StormTemplate template, String source) {
         Session s = new Session();
         s.id = UUID.randomUUID().toString().substring(0, 8);
         s.name = name;
         s.stage = stage;
+        s.template = (template != null && template.stage == stage ? template : StormTemplate.main(stage)).id;
         s.step = Step.firstOf(stage);
         s.mode = Mode.NOVICE;
         s.guildId = guildId;
@@ -392,21 +400,15 @@ public class StormingService {
             if (s.focus == null || s.focus.isBlank()) s.focus = v.focus;
         });
         store.save(s);
-        store.log(s.id, userId, "storm_start", Map.of("stage", stage.name(), "source", s.sourceVersionId == null ? "" : s.sourceVersionId));
+        store.log(s.id, userId, "storm_start", Map.of("stage", stage.name(), "template", s.template,
+                "source", s.sourceVersionId == null ? "" : s.sourceVersionId));
         postOpening(s, src.orElse(null));
         return s;
     }
 
     private void postOpening(Session s, Version source) {
-        String stageLabel = switch (s.stage) {
-            case BIG_PICTURE -> "Big Picture";
-            case PROCESS -> "Process Modeling";
-            case DESIGN -> "Software Design";
-        };
-        msg.post(s, "**" + s.name + "**（" + stageLabel + "）\n"
-                + "主軸：" + (s.focus == null || s.focus.isBlank() ? "（未提供，這場不檢查超出範圍）" : s.focus) + "\n"
-                + "規則：大家在 Miro 上貼便利貼；各自發想時我只記錄、不說話；我只提問，不會自己改白板，所有修改都由你們決定。\n"
-                + "請每個人先 `/storm join`。主持人用 `/storm next` 進入下一步，用 `/storm close` 結束。");
+        msg.post(s, StormOpening.card(s));
+        postDemo(s, StormTemplate.of(s));
         msg.post(s, "這場要用新手模式還是熟悉模式？\n"
                         + "- 新手模式：每一類問題都逐張問，並附上為什麼。\n"
                         + "- 熟悉模式：只逐張問重複、超出範圍、意思不明，其他類型只提醒一句。\n"
@@ -425,6 +427,31 @@ public class StormingService {
             msg.post(s, sb.toString());
         }
         if (board.token(s) == null) msg.post(s, "提醒：主持人還沒有連線 Miro，請先跑 `/miro_connect`，我才讀得到白板。");
+    }
+
+    /** Demo image of the session's board, with a menu of the stage's other boards. */
+    private void postDemo(Session s, StormTemplate t) {
+        List<StormTemplate> all = StormTemplate.of(s.stage);
+        StringSelectMenu menu = null;
+        if (all.size() > 1) {
+            StringSelectMenu.Builder b = StringSelectMenu.create("std:" + s.id).setPlaceholder("看其他白板的例子");
+            for (StormTemplate x : all) b.addOption(x.label, x.id, truncate(x.summary, 100));
+            menu = b.build();
+        }
+        byte[] png = StormOpening.image(t);
+        if (png == null) System.out.println("[Storm] demo image missing: " + t.image());
+        msg.postDemo(s, StormOpening.demoText(t, menu != null), t.id + ".png", png, menu);
+    }
+
+    /** Someone picked a board in the "看其他白板的例子" menu. Kept for the experiment log. */
+    public void logDemoView(Session s, String actor, StormTemplate t) {
+        store.log(s.id, actor, "demo_view", Map.of("template", t.id));
+    }
+
+    /** Null when the bot reads this session's board; otherwise the reply for commands that need the board. */
+    static String demoOnly(Session s) {
+        StormTemplate t = StormTemplate.of(s);
+        return t.readsBoard ? null : "這場的白板是「" + t.label + "」，bot 目前只提供範例，不讀這種白板。";
     }
 
     /** Board members for the /storm join picker: [miroUserId, name]. */
@@ -500,7 +527,8 @@ public class StormingService {
         s.mode = mode;
         decide(s, "MODE", List.of(), mode.name(), "新手 " + novice + " 票、熟悉 " + familiar + " 票", actor);
         msg.post(s, "這場用" + (mode == Mode.NOVICE ? "新手" : "熟悉") + "模式。");
-        if (mode == Mode.NOVICE) {
+        // the color card is about the event walls; Example Mapping and the canvases use colors differently
+        if (mode == Mode.NOVICE && StormTemplate.of(s).readsBoard) {
             msg.post(s, "新手規則卡：\n"
                     + "- 事件寫成「已經發生的事」，例如「職缺已建立」，而不是「建立職缺」。\n"
                     + "- 顏色：橙＝事件、藍＝Command、黃＝Actor、淺黃大張＝外部系統、粉紅＝Hot Spot、紫＝Policy、綠＝Read Model。\n"
@@ -617,6 +645,11 @@ public class StormingService {
     // =====================================================================
 
     private void enterStep(Session s) {
+        StormTemplate tpl = StormTemplate.of(s);
+        if (!tpl.readsBoard) {
+            msg.post(s, "（這場的白板是「" + tpl.label + "」，bot 只提供範例、不讀白板，所以這一步我不提問。）");
+            return;
+        }
         switch (s.step) {
             case BP_BRAINSTORM, PM_EVENTS -> {
                 markBaseline(s);
@@ -1104,6 +1137,7 @@ public class StormingService {
     public void pollBrainstorming() {
         for (Session s : store.active()) {
             if (s.step != Step.BP_BRAINSTORM && s.step != Step.PM_EVENTS) continue;
+            if (!StormTemplate.of(s).readsBoard) continue;
             synchronized (this) {
                 BoardSnapshot snap = snapQuiet(s);
                 if (snap == null) continue;

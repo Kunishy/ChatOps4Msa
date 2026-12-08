@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><link rel="stylesheet" href="demo.css">
+<style>
+.s{display:block}
+.grp{border:1.5px dashed #D85A30;border-radius:8px;padding:6px;display:flex;flex-direction:column;gap:6px}
+.gl{font-size:11px;color:#D85A30}
+.col{display:flex;flex-direction:column;gap:5px;flex:1;min-width:0}
+.ph{font-size:11px;color:var(--text-secondary);text-align:center}
+</style></head><body>
+<div class="fr">
+<div class="ft">[Big Picture] 招募 — 事件時間軸＋候選邊界</div>
+<div style="display:flex;gap:8px;align-items:stretch">
+<div class="grp" style="flex:1"><div class="gl">候選邊界：職缺</div>
+<div class="col"><div class="ph">開缺</div><div class="s act">用人主管</div><div class="s ev">用人需求已提出</div><div class="s ev">職缺已發布</div><div class="s sys">104 人力銀行</div></div></div>
+<div class="grp" style="flex:3"><div class="gl">候選邊界：選才</div>
+<div style="display:flex;gap:6px">
+<div class="col"><div class="ph">收履歷</div><div class="s act">HR</div><div class="s ev">履歷已收到</div><div class="s ev">履歷已初篩</div></div>
+<div class="col"><div class="ph">面試</div><div class="s act">面試官</div><div class="s ev">面試已排定</div><div class="s ev">面試已完成</div><div class="s hs">約時段要來回好幾封信</div></div>
+<div class="col"><div class="ph">錄取</div><div class="s ev">Offer 已發出</div><div class="s ev">候選人已接受</div><div class="s hs">薪資資料誰可以看？</div></div>
+</div></div>
+<div class="grp" style="flex:1"><div class="gl">候選邊界：人事</div>
+<div class="col"><div class="ph">報到</div><div class="s ev">員工已報到</div><div class="s sys">HR 系統</div><div class="s hs">只能每日批次</div></div></div>
+</div>
+<div class="lg"><span><i style="background:#F5C4B3"></i>事件</span><span><i style="background:#FAC775"></i>人</span><span><i style="background:#F4C0D1"></i>外部系統</span><span><i style="background:#F09595"></i>Hot Spot</span><span><i style="border:1.5px dashed #D85A30"></i>候選邊界（畫在時間軸上）</span><span>時間 →</span></div>
+</div>
+<div class="foot">範例資料：招募 → 面試，不是你們的白板</div>
+</body></html>

@@ -156,6 +156,8 @@ public final class StormModel {
         public String id;
         public String name;
         public Stage stage;
+        /** StormTemplate id of the board this session works on; null in sessions saved before templates existed. */
+        public String template;
         public Step step;
         public Mode mode;
         public String guildId;

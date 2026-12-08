@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><link rel="stylesheet" href="demo.css">
+<style>
+.mf{display:grid;grid-template-columns:22px 100px 1fr 120px 44px;gap:6px;align-items:center;font-size:12px;color:var(--text-primary);padding:5px 0;border-bottom:0.5px solid var(--border)}
+.bx{border:1px solid var(--border-strong);border-radius:6px;padding:3px 6px;text-align:center}
+.bd{font-size:11px;border-radius:4px;padding:1px 4px;text-align:center}
+</style></head><body>
+<div class="fr">
+<div class="ft">[Process Modelling] 面試 — 情境清單＋Domain Message Flow</div>
+<div style="display:flex;gap:14px;align-items:flex-start">
+<div style="flex:0 0 150px;font-size:12px;color:var(--text-primary);line-height:1.9">
+<div style="font-size:11px;color:var(--text-secondary)">情境清單</div>
+<div style="background:var(--bg-neutral);border-radius:4px;padding:0 6px">① 正常安排面試</div><div style="padding:0 6px">② 候選人要求改期</div><div style="padding:0 6px">③ 候選人未出席</div><div style="padding:0 6px">④ 面試官臨時請假</div></div>
+<div style="flex:1;min-width:0">
+<div style="font-size:11px;color:var(--text-secondary);margin:0 0 2px">① 正常安排面試</div>
+<div class="mf"><span>1</span><span class="bx">HR</span><span>── 安排面試 ──▶</span><span class="bx">面試</span><span class="bd cmd">指令</span></div>
+<div class="mf"><span>2</span><span class="bx">面試</span><span>── 面試已排定 ──▶</span><span class="bx">通知</span><span class="bd ev">事件</span></div>
+<div class="mf"><span>3</span><span class="bx">通知</span><span>── 建立行事曆邀請 ──▶</span><span class="bx">Google Calendar</span><span class="bd cmd">指令</span></div>
+<div class="mf"><span>4</span><span class="bx">候選人入口</span><span>── 查我的面試時間 ──▶<br><span style="font-size:11px;color:var(--text-secondary)">◀── 回：時間、地點</span></span><span class="bx">面試</span><span class="bd rm">查詢</span></div>
+<div class="mf" style="border-bottom:none"><span>5</span><span class="bx">面試</span><span>── 面試已完成 ──▶</span><span class="bx">評分</span><span class="bd ev">事件</span></div>
+</div></div>
+</div>
+<div class="foot">範例資料：招募 → 面試，不是你們的白板</div>
+</body></html>

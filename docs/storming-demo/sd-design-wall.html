@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><link rel="stylesheet" href="demo.css">
+<style>
+.s{display:block}
+.ctx{border:1.5px dashed var(--border-stronger);border-radius:8px;padding:8px}
+.cl{font-size:11px;color:var(--text-secondary);margin:0 0 6px}
+.ar{font-size:11px;color:var(--text-secondary);text-align:center}
+.cross{color:#D85A30;font-size:11px}
+</style></head><body>
+<div class="fr">
+<div class="ft">[Software Design] 面試 — 設計牆</div>
+<div style="display:flex;gap:10px;align-items:stretch">
+<div class="ctx" style="flex:3"><div class="cl">Context：面試</div>
+<div style="display:grid;grid-template-columns:1fr 14px 1fr 14px 1fr;gap:6px 4px;align-items:center">
+<span class="s cmd">安排面試</span><span class="ar">→</span><span class="s agg" style="grid-row:span 3;align-self:stretch;display:flex;align-items:center;justify-content:center">面試</span><span class="ar">→</span><span class="s ev">面試已排定</span>
+<span class="s cmd">改期面試</span><span class="ar">→</span><span class="ar">→</span><span class="s ev">面試已改期</span>
+<span class="s cmd">結束面試</span><span class="ar">→</span><span class="ar">→</span><span class="s ev">面試已完成 <span class="cross">⇢ 評分</span></span>
+</div></div>
+<div class="ctx" style="flex:2"><div class="cl">Context：評分</div>
+<div style="display:flex;flex-direction:column;gap:6px"><span class="s pol">面試完成就開評分表</span>
+<div style="display:grid;grid-template-columns:1fr 14px 1fr;gap:4px;align-items:center"><span class="s cmd">提交評分</span><span class="ar">→</span><span class="s agg">評分表</span></div>
+<span class="s ev">評分已提交</span></div></div>
+</div>
+<div class="lg"><span><i style="background:#B5D4F4"></i>指令</span><span><i style="background:#FAEEDA;border:1px solid #EF9F27"></i>Aggregate</span><span><i style="background:#F5C4B3"></i>事件</span><span><i style="background:#CECBF6"></i>Policy</span><span><i style="border:1.5px dashed var(--border-stronger)"></i>Context 邊界</span><span class="cross">⇢ 跨到別的 Context</span></div>
+</div>
+<div class="foot">範例資料：招募 → 面試，不是你們的白板</div>
+</body></html>

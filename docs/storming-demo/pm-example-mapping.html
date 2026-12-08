@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><link rel="stylesheet" href="demo.css">
+<style>
+.s{display:block}
+.colm{display:flex;flex-direction:column;gap:5px}
+</style></head><body>
+<div class="fr">
+<div class="ft">[Process Modelling] 面試 — Example Mapping：改期面試</div>
+<div style="margin:0 0 8px"><span class="s act" style="display:inline-block;padding:7px 14px">Story：候選人可以改期面試</span></div>
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+<div class="colm"><span class="s cmd">規則：面試前 24 小時內不能改</span><span class="s rm">明天 14:00 的面試，今天 15:00 申請 → 拒絕</span><span class="s rm">後天的面試，今天申請 → 可以</span></div>
+<div class="colm"><span class="s cmd">規則：最多改期一次</span><span class="s rm">第一次申請 → 可以</span><span class="s rm">已改過一次又申請 → 拒絕，請 HR 聯絡</span></div>
+<div class="colm"><span class="s cmd">規則：新時段面試官要有空</span><span class="s rm">選的時段面試官有會 → 列出面試官有空的時段</span><span class="s hs">問題：面試官請假造成的改期，算不算候選人的次數？</span></div>
+</div>
+<div class="lg"><span>Example Mapping 自己的配色：</span><span><i style="background:#FAC775"></i>Story</span><span><i style="background:#B5D4F4"></i>規則</span><span><i style="background:#C0DD97"></i>例子</span><span><i style="background:#F09595"></i>問題</span></div>
+</div>
+<div class="foot">範例資料：招募 → 面試，不是你們的白板</div>
+</body></html>

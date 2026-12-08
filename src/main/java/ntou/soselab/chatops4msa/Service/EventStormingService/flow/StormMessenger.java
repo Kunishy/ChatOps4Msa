@@ -5,6 +5,8 @@ import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.channel.concrete.ThreadChannel;
 import net.dv8tion.jda.api.interactions.components.ActionRow;
 import net.dv8tion.jda.api.interactions.components.buttons.Button;
+import net.dv8tion.jda.api.interactions.components.selections.StringSelectMenu;
+import net.dv8tion.jda.api.requests.restaction.MessageCreateAction;
 import net.dv8tion.jda.api.utils.FileUpload;
 import ntou.soselab.chatops4msa.Service.DiscordService.JDAService;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Session;
@@ -57,6 +59,16 @@ public class StormMessenger {
         ThreadChannel t = thread(session);
         if (t == null) return;
         t.sendMessage(text).addFiles(files).queue();
+    }
+
+    /** A demo board: text, the image (skipped when null) and an optional select menu, in one message. */
+    public void postDemo(Session session, String text, String fileName, byte[] image, StringSelectMenu menu) {
+        ThreadChannel t = thread(session);
+        if (t == null) return;
+        MessageCreateAction action = t.sendMessage(text);
+        if (image != null) action = action.addFiles(FileUpload.fromData(image, fileName));
+        if (menu != null) action = action.setComponents(ActionRow.of(menu));
+        action.queue();
     }
 
     public static FileUpload file(String name, String content) {

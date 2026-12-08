@@ -5,10 +5,12 @@ import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.entities.channel.ChannelType;
 import net.dv8tion.jda.api.entities.channel.concrete.ThreadChannel;
 import net.dv8tion.jda.api.events.interaction.ModalInteractionEvent;
+import net.dv8tion.jda.api.events.interaction.command.CommandAutoCompleteInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.component.StringSelectInteractionEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
+import net.dv8tion.jda.api.interactions.commands.Command;
 import net.dv8tion.jda.api.interactions.commands.OptionMapping;
 import net.dv8tion.jda.api.interactions.components.ActionRow;
 import net.dv8tion.jda.api.interactions.components.ItemComponent;
@@ -18,10 +20,14 @@ import net.dv8tion.jda.api.interactions.components.text.TextInput;
 import net.dv8tion.jda.api.interactions.components.text.TextInputStyle;
 import net.dv8tion.jda.api.interactions.modals.Modal;
 import net.dv8tion.jda.api.interactions.modals.ModalMapping;
+import net.dv8tion.jda.api.requests.restaction.interactions.ReplyCallbackAction;
+import net.dv8tion.jda.api.utils.FileUpload;
+import ntou.soselab.chatops4msa.Service.EventStormingService.flow.StormOpening;
 import ntou.soselab.chatops4msa.Service.EventStormingService.flow.StormingService;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Role;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Session;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Stage;
+import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormTemplate;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
@@ -124,14 +130,27 @@ public class StormCommandListener extends ListenerAdapter {
         String board = str(event, "board");
         String focus = str(event, "focus");
         String source = str(event, "source");
-        Stage stage = design ? Stage.DESIGN : "process".equals(str(event, "stage")) ? Stage.PROCESS : Stage.BIG_PICTURE;
+        Stage stage = design ? Stage.DESIGN : StormOpening.parseType(str(event, "type"));
+        if (stage == null) {
+            event.reply("請選這場的類型：Big Picture、Process Modelling 或 Software Design。").setEphemeral(true).queue();
+            return;
+        }
+        // template is free text with suggestions, so someone may type a board of another type
+        String templateText = str(event, "template");
+        String templateError = StormOpening.templateError(stage, templateText);
+        if (templateError != null) {
+            event.reply(templateError).setEphemeral(true).queue();
+            return;
+        }
+        StormTemplate template = templateText == null || templateText.isBlank() ? StormTemplate.main(stage) : StormTemplate.find(templateText);
         event.deferReply().queue();
         workers.submit(() -> {
             try {
                 ThreadChannel thread = event.getChannel().asTextChannel().createThreadChannel("storm-" + name).complete();
                 Session s = storm.start(event.getGuild() == null ? null : event.getGuild().getId(), event.getChannel().getId(),
-                        thread.getId(), event.getUser().getId(), event.getUser().getName(), name, board, focus, stage, source);
-                event.getHook().sendMessage("已開始「" + s.name + "」：" + thread.getAsMention()).queue();
+                        thread.getId(), event.getUser().getId(), event.getUser().getName(), name, board, focus, stage, template, source);
+                event.getHook().sendMessage("已開始「" + s.name + "」（" + StormOpening.stageLabel(stage) + "・" + template.label + "）："
+                        + thread.getAsMention()).queue();
             } catch (Exception e) {
                 event.getHook().sendMessage("開場失敗：" + e.getMessage()).queue();
             }
@@ -210,11 +229,30 @@ public class StormCommandListener extends ListenerAdapter {
         });
     }
 
-    // ---------------- /storm join picker ----------------
+    // ---------------- /storm start template suggestions ----------------
+
+    @Override
+    public void onCommandAutoCompleteInteraction(CommandAutoCompleteInteractionEvent event) {
+        if (!"template".equals(event.getFocusedOption().getName())) return;
+        String full = event.getFullCommandName();
+        if (!full.equals("storm start") && !full.equals("design start")) return;
+        OptionMapping type = event.getOption("type");
+        Stage stage = full.equals("design start") ? Stage.DESIGN : StormOpening.parseType(type == null ? null : type.getAsString());
+        List<Command.Choice> choices = new ArrayList<>();
+        for (StormTemplate t : StormTemplate.suggest(stage, event.getFocusedOption().getValue()))
+            if (choices.size() < 25) choices.add(new Command.Choice(StormOpening.choiceName(t, stage == null), t.id));
+        event.replyChoices(choices).queue();
+    }
+
+    // ---------------- /storm join picker and the demo board menu ----------------
 
     @Override
     public void onStringSelectInteraction(StringSelectInteractionEvent event) {
         String id = event.getComponentId();
+        if (id.startsWith("std:")) {
+            showDemo(event, id.substring(4));
+            return;
+        }
         if (!id.startsWith("stj:")) return;
         Optional<Session> found = storm.byThread(event.getChannel().getId());
         if (found.isEmpty() || event.getSelectedOptions().isEmpty()) {
@@ -224,6 +262,21 @@ public class StormCommandListener extends ListenerAdapter {
         var option = event.getSelectedOptions().get(0);
         event.reply(storm.join(found.get(), event.getUser().getId(), event.getUser().getName(), option.getValue(), option.getLabel()))
                 .setEphemeral(true).queue();
+    }
+
+    /** "看其他白板的例子": only the person who picked sees the image. */
+    private void showDemo(StringSelectInteractionEvent event, String sessionId) {
+        Optional<Session> found = storm.byThread(event.getChannel().getId());
+        StormTemplate t = event.getValues().isEmpty() ? null : StormTemplate.find(event.getValues().get(0));
+        if (found.isEmpty() || !found.get().id.equals(sessionId) || t == null) {
+            event.reply("這個選單已失效。").setEphemeral(true).queue();
+            return;
+        }
+        storm.logDemoView(found.get(), event.getUser().getId(), t);
+        byte[] png = StormOpening.image(t);
+        ReplyCallbackAction reply = event.reply(StormOpening.demoText(t, false)).setEphemeral(true);
+        if (png != null) reply = reply.addFiles(FileUpload.fromData(png, t.id + ".png"));
+        reply.queue();
     }
 
     // ---------------- helpers ----------------

@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><link rel="stylesheet" href="demo.css">
+<style>
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:0 0 8px}
+.s{display:inline-block}
+.sys{padding:6px 16px}
+.a{font-size:12px;color:var(--text-secondary)}
+</style></head><body>
+<div class="fr">
+<div class="ft">[Process Modelling] 面試 — 流程牆</div>
+<div class="row"><span class="s act">HR</span><span class="a">看</span><span class="s rm">候選人與面試官的空檔</span><span class="a">→</span><span class="s cmd">安排面試</span><span class="a">→</span><span class="s ev">面試已排定</span><span class="a">→</span><span class="s pol">排定後就寄邀請</span></div>
+<div class="row" style="padding-left:24px"><span class="a">↳</span><span class="s cmd">寄面試邀請</span><span class="a">→</span><span class="s sys">Google Calendar</span><span class="a">→</span><span class="s ev">面試邀請已發送</span><span style="width:16px"></span><span class="s hs">候選人沒出席怎麼辦？</span></div>
+<div class="row"><span class="s act">面試官</span><span class="a">→</span><span class="s cmd">提交評分</span><span class="a">→</span><span class="s ev">評分已提交</span><span class="a">→</span><span class="s pol">評分到齊就彙整</span><span class="a">→</span><span class="s cmd">彙整結果</span><span class="a">→</span><span class="s ev">面試結果已彙整</span></div>
+<div class="lg"><span><i style="background:#FAC775"></i>人</span><span><i style="background:#C0DD97"></i>看到的資料</span><span><i style="background:#B5D4F4"></i>指令</span><span><i style="background:#F5C4B3"></i>事件</span><span><i style="background:#CECBF6"></i>Policy（當…就…）</span><span><i style="background:#F4C0D1"></i>外部系統</span><span><i style="background:#F09595"></i>Hot Spot</span></div>
+</div>
+<div class="foot">範例資料：招募 → 面試，不是你們的白板</div>
+</body></html>

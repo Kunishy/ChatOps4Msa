@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><link rel="stylesheet" href="demo.css">
+<style>
+.rl{display:grid;grid-template-columns:110px 160px 120px 1fr;gap:8px;align-items:center;font-size:12px;color:var(--text-primary);padding:5px 0;border-bottom:0.5px solid var(--border)}
+.bx{border:1px solid var(--border-strong);border-radius:6px;padding:3px 6px;text-align:center}
+.pt{font-size:11px;border-radius:4px;padding:2px 6px;text-align:center;background:var(--bg-neutral);color:var(--text-primary)}
+</style></head><body>
+<div class="fr">
+<div class="ft">[Software Design] 招募 — Context Map</div>
+<div class="rl"><span class="bx">篩選（上游）</span><span class="pt">Customer / Supplier</span><span class="bx">面試（下游）</span><span>面試需要的欄位要跟篩選講好</span></div>
+<div class="rl"><span class="bx">面試（上游）</span><span class="pt">Customer / Supplier</span><span class="bx">評分（下游）</span><span>評分照面試完成的事件開表</span></div>
+<div class="rl"><span class="bx">通知（上游）</span><span class="pt">Open Host Service</span><span class="bx">面試等（下游）</span><span>通知給一套固定 API，誰要寄信都照它</span></div>
+<div class="rl"><span class="bx">Google Calendar</span><span class="pt">Anticorruption Layer</span><span class="bx">面試</span><span>面試包一層翻譯，Google 改格式不影響面試</span></div>
+<div class="rl" style="border-bottom:none"><span class="bx">HR 系統</span><span class="pt">Conformist</span><span class="bx">報到</span><span>改不動 HR 系統，只能照它的格式</span></div>
+</div>
+<div class="foot">範例資料：招募 → 面試，不是你們的白板</div>
+</body></html>

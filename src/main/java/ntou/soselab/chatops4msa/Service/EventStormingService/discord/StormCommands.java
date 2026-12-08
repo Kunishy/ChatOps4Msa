@@ -21,10 +21,20 @@ public final class StormCommands {
 
     public static final Set<String> NAMES = Set.of("storm", "hotspot", "design", "fix", "agg", "check", "context", "export", "timeline");
 
+    /** Choices for the type option of /storm start; values are read by StormOpening.parseType. */
+    static OptionData typeOption() {
+        return new OptionData(OptionType.STRING, "type", "這場的類型", true)
+                .addChoice("Big Picture — 看整個業務", "big_picture")
+                .addChoice("Process Modelling — 拉近一段流程", "process")
+                .addChoice("Software Design — 把流程切成程式", "design");
+    }
+
+    /** Free text with autocomplete: the listener suggests the boards of the chosen type. */
+    static OptionData templateOption() {
+        return new OptionData(OptionType.STRING, "template", "白板（選填，不選就用主白板；進去後會貼範例圖）", false, true);
+    }
+
     public static List<CommandData> definitions() {
-        OptionData stage = new OptionData(OptionType.STRING, "stage", "階段（預設 Big Picture）", false)
-                .addChoice("Big Picture", "big_picture")
-                .addChoice("Process Modeling", "process");
         OptionData role = new OptionData(OptionType.STRING, "role", "這一場的角色", true)
                 .addChoice("主持人", "FACILITATOR")
                 .addChoice("領域專家", "DOMAIN_EXPERT")
@@ -32,11 +42,11 @@ public final class StormCommands {
                 .addChoice("觀察者", "OBSERVER");
         return List.of(
                 Commands.slash("storm", "EventStorming 場次").addSubcommands(
-                        new SubcommandData("start", "開一場 EventStorming：建立討論串並綁定 Miro 白板")
+                        new SubcommandData("start", "開一場 EventStorming：選類型、建立討論串並綁定 Miro 白板")
                                 .addOption(OptionType.STRING, "name", "場次名稱，例如「招募 Big Picture」", true)
                                 .addOption(OptionType.STRING, "board", "Miro board ID（網址 /board/ 後面那段）", true)
+                                .addOptions(typeOption(), templateOption())
                                 .addOption(OptionType.STRING, "focus", "主軸：一句會議重點；沒寫就不檢查超出範圍", false)
-                                .addOptions(stage)
                                 .addOption(OptionType.STRING, "source", "接續的上一場版本，例如「招募 Big Picture v1」", false),
                         new SubcommandData("join", "加入這一場：選出你的 Miro 帳號，並同意被記錄"),
                         new SubcommandData("role", "指定角色（主持人限定）")
@@ -58,7 +68,8 @@ public final class StormCommands {
                                 .addOption(OptionType.STRING, "name", "場次名稱", true)
                                 .addOption(OptionType.STRING, "board", "Miro board ID", true)
                                 .addOption(OptionType.STRING, "source", "上一場版本，例如「面試流程 v1」", true)
-                                .addOption(OptionType.STRING, "focus", "主軸（不填就沿用上一場）", false)),
+                                .addOption(OptionType.STRING, "focus", "主軸（不填就沿用上一場）", false)
+                                .addOptions(templateOption())),
                 Commands.slash("fix", "對鎖定的版本做小修正並保留紀錄")
                         .addOption(OptionType.STRING, "content", "修正內容", true),
                 Commands.slash("agg", "Aggregate").addSubcommands(

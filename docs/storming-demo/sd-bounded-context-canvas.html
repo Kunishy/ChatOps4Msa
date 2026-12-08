@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><link rel="stylesheet" href="demo.css">
+<style>
+.g{display:grid;gap:6px}
+.c{border:0.5px solid var(--border-strong);border-radius:6px;padding:6px 8px;font-size:12px;line-height:1.5;color:var(--text-primary)}
+.c b{display:block;font-weight:700;font-size:11px;color:var(--text-secondary)}
+</style></head><body>
+<div class="fr">
+<div class="ft">[Software Design] 面試 — Bounded Context Canvas：面試</div>
+<div class="g" style="grid-template-columns:1fr 1.2fr 1fr">
+<div class="g"><div class="c"><b>名稱</b>面試</div><div class="c"><b>目的</b>讓候選人和面試官在對的時間見面，並把面試做完</div><div class="c"><b>策略分類</b>核心：約時段和評分是招募最痛的地方</div><div class="c"><b>角色</b>執行流程</div></div>
+<div class="g"><div class="c"><b>收到的訊息</b>履歷已轉給主管（事件，來自篩選）<br>安排面試（指令，來自 HR）<br>查我的面試時間（查詢，來自候選人入口）</div><div class="c"><b>送出的訊息</b>面試已排定（事件 → 通知）<br>面試已完成（事件 → 評分）<br>建立行事曆邀請（指令 → Google Calendar）</div></div>
+<div class="g"><div class="c"><b>通用語言</b>面試、時段、改期、未出席、面試官</div><div class="c"><b>業務規則</b>24 小時內不能改期；一位面試官同時段只排一場</div></div>
+</div>
+<div class="g" style="grid-template-columns:repeat(3,1fr);margin-top:6px">
+<div class="c"><b>假設</b>面試官的行事曆都在 Google Calendar</div>
+<div class="c"><b>驗證指標</b>從履歷轉主管到排定面試少於 3 天</div>
+<div class="c"><b>待解問題</b>面試官請假算不算改期？</div>
+</div>
+</div>
+<div class="foot">範例資料：招募 → 面試，不是你們的白板</div>
+</body></html>

@@ -114,6 +114,7 @@ public class StormCommandListener extends ListenerAdapter {
             case "storm history" -> event.reply(storm.history(s)).setEphemeral(true).queue();
             case "timeline arrange" -> async(event, () -> storm.timelineArrange(s, user.getId()));
             case "agg propose" -> async(event, () -> storm.aggPropose(s, user.getId()));
+            case "agg canvas" -> async(event, () -> storm.aggCanvas(s, user.getId(), str(event, "name")));
             case "check rules" -> async(event, () -> storm.checkRules(s));
             case "context add" -> async(event, () -> storm.contextAdd(s, user.getId(), str(event, "name"), str(event, "contains")));
             case "export backlog" -> async(event, () -> storm.exportBacklog(s));
@@ -211,6 +212,8 @@ public class StormCommandListener extends ListenerAdapter {
                 String prefix = parts.length > 3 && "p".equals(parts[2]) ? "st:" + s.id + ":p:" + parts[3] + ":"
                         // a timeline question: only that question's two buttons go away
                         : parts.length > 5 && "tl".equals(parts[2]) && "q".equals(parts[4]) ? "st:" + s.id + ":tl:" + parts[3] + ":q:" + parts[5] + ":"
+                        // a canvas rule: only that rule's two buttons go away; a level keeps every button
+                        : parts.length > 5 && "cv".equals(parts[2]) && "r".equals(parts[4]) ? "st:" + s.id + ":cv:" + parts[3] + ":r:" + parts[5] + ":"
                         : null;
                 editMessage(message, r.append(), r.clearButtons(), prefix);
             }

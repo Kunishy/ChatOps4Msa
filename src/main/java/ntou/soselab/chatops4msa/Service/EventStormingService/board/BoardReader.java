@@ -28,6 +28,9 @@ public class BoardReader {
         this.tokens = tokens;
     }
 
+    /** Title prefix of the frames the bot draws Aggregate Design Canvases in; the sticky copies there are not read. */
+    public static final String CANVAS_FRAME = "Aggregate Design Canvas：";
+
     /** The facilitator's Miro token, or null when they have not run /miro_connect since the bot started. */
     public String token(Session session) {
         return tokens.get(session.facilitatorId);
@@ -58,7 +61,9 @@ public class BoardReader {
             Sticky s = toSticky(item);
             String frameTitle = s.parentFrameId == null ? "" : frameTitles.getOrDefault(s.parentFrameId, "");
             if (frameTitle.contains("停車場") || frameTitle.toLowerCase().contains("parking")) parked.add(s);
-            else if (!frameTitle.contains("答案") && (only == null || only.equals(s.parentFrameId))) stickies.add(s);
+            // the copies on an Aggregate Design Canvas are not part of the wall
+            else if (!frameTitle.contains("答案") && !frameTitle.startsWith(CANVAS_FRAME) && (only == null || only.equals(s.parentFrameId)))
+                stickies.add(s);
         }
 
         Set<String> kept = new HashSet<>();

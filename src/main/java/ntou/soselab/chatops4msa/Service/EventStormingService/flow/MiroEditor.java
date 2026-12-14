@@ -118,6 +118,27 @@ public class MiroEditor {
         return id;
     }
 
+    /** A text (first line bold) in a frame, x and y relative to its top-left corner; undo deletes it. */
+    public String createText(String token, String boardId, String frameId, String text, double x, double y, double width,
+                             int fontSize, boolean boldFirstLine) {
+        StringBuilder content = new StringBuilder();
+        String[] lines = text.split("\n");
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i].replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+            content.append("<p>").append(i == 0 && boldFirstLine ? "<strong>" + line + "</strong>" : line).append("</p>");
+        }
+        String id = miro.createText(token, boardId, frameId, content.toString(), x, y, width, fontSize);
+        if (id != null) record("DELETE", id, null, null, null, null);
+        return id;
+    }
+
+    /** A white box with a grey border (a canvas cell) in a frame; undo deletes it. */
+    public String createBox(String token, String boardId, String frameId, double x, double y, double width, double height) {
+        String id = miro.createShape(token, boardId, frameId, "round_rectangle", "#ffffff", "#9e9e9e", x, y, width, height);
+        if (id != null) record("DELETE", id, null, null, null, null);
+        return id;
+    }
+
     /** Deletes a text or shape the bot made earlier; undo puts it back (with a new id). */
     public void deleteLabel(String token, String boardId, String itemId) {
         JSONObject snapshot = miro.getItem(token, boardId, itemId);

@@ -1,7 +1,12 @@
 package ntou.soselab.chatops4msa.Service.EventStormingService.llm;
 
+import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.AggregateCanvas;
+import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.CanvasRule;
+import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Estimate;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Session;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Sticky;
+import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.StickyType;
+import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Transition;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.springframework.core.env.Environment;
@@ -227,9 +232,23 @@ public class StormLlm {
 
     /** User story and Given-When-Then drafts for commands (SD5). Every draft must be reviewed by people. */
     public List<Story> draftBacklog(Session session, List<Sticky> commands, List<Sticky> context) {
+        return draftBacklog(session, commands, context, Map.of());
+    }
+
+    /**
+     * As above; rulesByCommand holds, per command id, the rules people kept on the canvas of the Aggregate that
+     * handles it, so the acceptance criteria check them.
+     */
+    public List<Story> draftBacklog(Session session, List<Sticky> commands, List<Sticky> context, Map<String, List<String>> rulesByCommand) {
         Map<String, String> values = ctx.base(session);
         values.put("commands", ctx.stickies(commands));
         values.put("context", ctx.stickies(context));
+        JSONArray rules = new JSONArray();
+        for (Sticky c : commands) {
+            List<String> r = rulesByCommand.getOrDefault(c.id, List.of());
+            if (!r.isEmpty()) rules.put(new JSONObject().put("commandId", c.id).put("rules", new JSONArray(r)));
+        }
+        values.put("rules", rules.toString());
         Raw raw = call(session, "draft_backlog", values);
         if (raw == null) return List.of();
         Set<String> known = ids(commands);
@@ -242,6 +261,186 @@ public class StormLlm {
         }
         raw.log(callLog, session, out.size() + " stories kept");
         return out;
+    }
+
+    /**
+     * What the canvas draft is made from: the Aggregate's events (in time order), the commands that create
+     * them (from connectors), and the stickies around them with what each is linked to.
+     */
+    public record CanvasInput(String name, String reason, List<Sticky> events, List<Sticky> commands,
+                              Map<String, List<String>> creates, List<Sticky> context, Map<String, List<String>> linked,
+                              List<String> others) {
+    }
+
+    public static final int MAX_CANVAS_RULES = 4, MAX_CANVAS_POLICIES = 3, MAX_CANVAS_STATES = 9;
+
+    /**
+     * Draft of one Aggregate Design Canvas: description, states, rules (each with stickies as evidence; a rule
+     * the board does not show becomes a question), corrective policies, throughput and size. Commands and
+     * events are not asked for: the caller takes them from the board. Null when the LLM gave nothing usable.
+     */
+    public AggregateCanvas draftCanvas(Session session, CanvasInput in) {
+        Map<String, String> alias = new LinkedHashMap<>(), idOf = new HashMap<>();
+        for (int i = 0; i < in.events().size(); i++) alias.put(in.events().get(i).id, "e" + (i + 1));
+        for (int i = 0; i < in.commands().size(); i++) alias.put(in.commands().get(i).id, "c" + (i + 1));
+        for (int i = 0; i < in.context().size(); i++) alias.put(in.context().get(i).id, "o" + (i + 1));
+        alias.forEach((id, a) -> idOf.put(a, id));
+
+        JSONArray events = new JSONArray(), commands = new JSONArray(), context = new JSONArray();
+        for (Sticky e : in.events()) events.put(new JSONObject().put("id", alias.get(e.id)).put("text", e.text));
+        for (Sticky c : in.commands()) {
+            JSONArray creates = new JSONArray();
+            for (String ev : in.creates().getOrDefault(c.id, List.of())) if (alias.containsKey(ev)) creates.put(alias.get(ev));
+            commands.put(new JSONObject().put("id", alias.get(c.id)).put("text", c.text).put("creates", creates));
+        }
+        for (Sticky o : in.context()) {
+            JSONObject item = new JSONObject().put("id", alias.get(o.id)).put("type", typeName(o.type)).put("text", o.text);
+            JSONArray after = new JSONArray(), triggers = new JSONArray(), about = new JSONArray();
+            for (String other : in.linked().getOrDefault(o.id, List.of())) {
+                String a = alias.get(other);
+                if (a == null) continue;
+                if (o.type == StickyType.POLICY && a.startsWith("e")) after.put(a);
+                else if (o.type == StickyType.POLICY && a.startsWith("c")) triggers.put(a);
+                else about.put(a);
+            }
+            if (!after.isEmpty()) item.put("after", after);
+            if (!triggers.isEmpty()) item.put("triggers", triggers);
+            if (!about.isEmpty()) item.put("about", about);
+            context.put(item);
+        }
+        Map<String, String> values = ctx.base(session);
+        values.put("aggregate", new JSONObject().put("name", in.name()).put("reason", in.reason() == null ? "" : in.reason()).toString());
+        values.put("events", events.toString());
+        values.put("commands", commands.toString());
+        values.put("context", context.toString());
+        values.put("others", ctx.lines(in.others()));
+        Raw raw = call(session, "aggregate_canvas", values);
+        if (raw == null) return null;
+
+        JSONObject out = raw.json;
+        List<String> notes = new ArrayList<>();
+        AggregateCanvas c = new AggregateCanvas();
+        c.name = in.name();
+        c.description = oneLine(out.optString("description"));
+        for (String st : strings(out.optJSONArray("states"))) {
+            String name = oneLine(st);
+            if (!c.states.contains(name) && c.states.size() < MAX_CANVAS_STATES) c.states.add(name);
+        }
+        JSONArray tr = out.optJSONArray("transitions");
+        if (tr != null) for (int i = 0; i < tr.length(); i++) {
+            JSONObject t = tr.optJSONObject(i);
+            if (t == null) continue;
+            String from = oneLine(t.optString("from")), to = oneLine(t.optString("to"));
+            if (!c.states.contains(to) || (!from.isEmpty() && !c.states.contains(from))) {
+                notes.add("transition to unknown state dropped");
+                continue;
+            }
+            Transition x = new Transition();
+            x.from = from;
+            x.to = to;
+            x.by = idOf.getOrDefault(t.optString("by").trim(), "");
+            c.transitions.add(x);
+        }
+        List<CanvasRule> asks = new ArrayList<>();
+        Set<String> hotspots = new HashSet<>();
+        for (Sticky o : in.context()) if (o.type == StickyType.HOTSPOT) hotspots.add(o.id);
+        for (CanvasRule r : rules(out.optJSONArray("invariants"), idOf, hotspots, notes, "invariant")) {
+            if (r.ask) asks.add(r);
+            else if (c.rules.size() < MAX_CANVAS_RULES) c.rules.add(r);
+        }
+        for (String q : strings(out.optJSONArray("questions"))) {
+            CanvasRule r = new CanvasRule();
+            r.text = oneLine(q);
+            r.ask = true;
+            asks.add(r);
+        }
+        // "是／不是" only answers a rule; a question ("誰可以…？") is shown as a question instead
+        for (CanvasRule r : asks) {
+            if (isQuestion(r.text)) {
+                if (c.openQuestions.size() < MAX_CANVAS_POLICIES) c.openQuestions.add(r.text);
+                notes.add("question kept as an open question");
+            } else if (c.rules.size() < MAX_CANVAS_RULES) c.rules.add(r);
+        }
+        for (CanvasRule r : rules(out.optJSONArray("policies"), idOf, Set.of(), notes, "policy"))
+            if (!r.ask && c.policies.size() < MAX_CANVAS_POLICIES) c.policies.add(r);
+        c.throughput = estimate(out.optJSONObject("throughput"), "rate", "clients", false);
+        c.size = estimate(out.optJSONObject("size"), "events", "lifetime", true);
+        boolean usable = c.states.size() >= 2 || !c.rules.isEmpty();
+        raw.log(callLog, session, (usable ? "ok" : "unusable") + ": " + c.states.size() + " states, " + c.rules.size() + " rules ("
+                + c.rules.stream().filter(r -> r.ask).count() + " asked), " + c.policies.size() + " policies"
+                + (notes.isEmpty() ? "" : "; " + String.join("; ", new LinkedHashSet<>(notes))));
+        return usable ? c : null;
+    }
+
+    /**
+     * Rules with evidence; one without a sticky behind it, or with only open questions (Hot Spots) behind it,
+     * is kept as a question (ask), never as a rule.
+     */
+    private static List<CanvasRule> rules(JSONArray arr, Map<String, String> idOf, Set<String> questionsOnly, List<String> notes, String what) {
+        List<CanvasRule> out = new ArrayList<>();
+        if (arr != null) for (int i = 0; i < arr.length(); i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o == null || oneLine(o.optString("text")).isEmpty()) continue;
+            CanvasRule r = new CanvasRule();
+            r.text = oneLine(o.optString("text"));
+            r.basis = oneLine(o.optString("basis"));
+            for (String a : strings(o.optJSONArray("evidence"))) {
+                String id = idOf.get(a.trim());
+                if (id != null && !r.evidenceIds.contains(id)) r.evidenceIds.add(id);
+            }
+            if (r.evidenceIds.isEmpty() || questionsOnly.containsAll(r.evidenceIds)) {
+                notes.add(what + (r.evidenceIds.isEmpty() ? " without evidence" : " backed only by a Hot Spot") + " asked instead");
+                r.ask = true;
+                r.basis = "";
+                r.evidenceIds.clear();
+            }
+            out.add(r);
+        }
+        return out;
+    }
+
+    /** "誰可以…？", "是否…", "…嗎": a question, not a rule that "是／不是" can answer. */
+    static boolean isQuestion(String text) {
+        String t = text.trim();
+        return t.endsWith("？") || t.endsWith("?") || t.endsWith("嗎") || t.contains("是否") || t.startsWith("誰") || t.contains("有沒有");
+    }
+
+    private static Estimate estimate(JSONObject o, String a, String b, boolean size) {
+        Estimate e = new Estimate();
+        if (o == null) o = new JSONObject();
+        e.a = oneLine(o.optString(a));
+        e.b = oneLine(o.optString(b));
+        e.why = oneLine(o.optString("why"));
+        String level = o.optString("level").trim().toUpperCase(Locale.ROOT);
+        if (size) level = switch (level) {
+            case "SMALL", "LOW" -> "SMALL";
+            case "LARGE", "HIGH" -> "LARGE";
+            default -> "MEDIUM";
+        };
+        else level = switch (level) {
+            case "LOW", "SMALL" -> "LOW";
+            case "HIGH", "LARGE" -> "HIGH";
+            default -> "MEDIUM";
+        };
+        e.level = level;
+        return e;
+    }
+
+    private static String typeName(StickyType t) {
+        return switch (t) {
+            case POLICY -> "Policy";
+            case HOTSPOT -> "Hot Spot";
+            case ACTOR -> "Actor";
+            case READ_MODEL -> "Read Model";
+            case EXTERNAL -> "外部系統";
+            case COMMAND -> "Command";
+            case EVENT -> "Event";
+            default -> "其他";
+        };
+    }
+
+    private static String oneLine(String text) {
+        return text == null ? "" : text.replaceAll("\\s+", " ").trim();
     }
 
     // ---------- plumbing ----------

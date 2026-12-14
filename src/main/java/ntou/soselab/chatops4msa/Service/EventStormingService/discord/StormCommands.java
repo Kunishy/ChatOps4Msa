@@ -73,7 +73,9 @@ public final class StormCommands {
                 Commands.slash("fix", "對鎖定的版本做小修正並保留紀錄")
                         .addOption(OptionType.STRING, "content", "修正內容", true),
                 Commands.slash("agg", "Aggregate").addSubcommands(
-                        new SubcommandData("propose", "提出 Aggregate 候選與理由，由主持人逐群決定")),
+                        new SubcommandData("propose", "提出 Aggregate 候選與理由，由主持人逐群決定"),
+                        new SubcommandData("canvas", "替接受的 Aggregate 起草設計畫布（Aggregate Design Canvas），大家確認後畫到白板")
+                                .addOption(OptionType.STRING, "name", "只起草這一個 Aggregate（不填就全部）", false)),
                 Commands.slash("check", "檢查").addSubcommands(
                         new SubcommandData("rules", "檢查「事件→事件」「Command→Command」")),
                 Commands.slash("context", "Bounded Context").addSubcommands(

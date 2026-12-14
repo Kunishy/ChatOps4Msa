@@ -1,6 +1,7 @@
 package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
 
 import net.dv8tion.jda.api.interactions.components.buttons.Button;
+import net.dv8tion.jda.api.utils.FileUpload;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader.BoardSnapshot;
 import ntou.soselab.chatops4msa.Service.EventStormingService.check.StormRules;
@@ -25,12 +26,14 @@ public class StormDesignService {
     private final BoardReader board;
     private final StormLlm llm;
     private final StormMessenger msg;
+    private final MiroEditor editor;
 
-    public StormDesignService(StormStore store, BoardReader board, StormLlm llm, StormMessenger msg) {
+    public StormDesignService(StormStore store, BoardReader board, StormLlm llm, StormMessenger msg, MiroEditor editor) {
         this.store = store;
         this.board = board;
         this.llm = llm;
         this.msg = msg;
+        this.editor = editor;
     }
 
     /** /agg propose, or entering the Aggregate step. actor == null means the bot started it. */
@@ -128,6 +131,174 @@ public class StormDesignService {
         msg.post(s, sb.toString());
     }
 
+    // =====================================================================
+    // Aggregate Design Canvas (adapted from DDD Crew, CC BY-SA 4.0)
+    // =====================================================================
+
+    /**
+     * /agg canvas, or entering the canvas step (actor == null): the bot drafts one canvas per accepted Aggregate
+     * (or only the one named) from the wall; people answer the rules and pick the levels; the facilitator draws it.
+     */
+    public String canvas(Session s, String actor, String name) {
+        if (actor == null && !SpeechGate.allow(s, SpeechGate.Kind.CANVAS_PROPOSAL)) return "";
+        if (actor != null && (s.roleOf(actor) == null || s.roleOf(actor) == Role.OBSERVER)) return "請先 /storm join 再起草畫布。";
+        boolean one = name != null && !name.isBlank();
+        List<Group> targets = s.groups.stream().filter(AggregateCanvases::accepted)
+                .filter(g -> !one || g.name.equals(name.trim())).toList();
+        if (targets.isEmpty()) {
+            String r = one ? "找不到接受過的 Aggregate「" + name.trim() + "」。" : "還沒有接受的 Aggregate：請先 /agg propose 分群，主持人接受後再起草畫布。";
+            if (actor == null) msg.post(s, r);
+            return r;
+        }
+        BoardSnapshot snap = read(s);
+        if (snap == null) return "讀不到白板。";
+        msg.post(s, "我先替 " + targets.size() + " 個 Aggregate 起草設計畫布（Aggregate Design Canvas），一個大約十幾秒。"
+                + (s.mode == Mode.NOVICE ? "\n（每個 Aggregate 一張規格表。「一定要守的規則」是處理指令當下就要成立、不成立就拒絕的；"
+                + "「事後補救的規則」是可以先不一致、事後再修的；流量和大小用來估會不會常衝突、會不會長太大。）" : ""));
+        List<String> others = s.groups.stream().filter(AggregateCanvases::accepted).map(g -> g.name).toList();
+        List<String> failed = new ArrayList<>();
+        int n = 0;
+        for (Group g : targets) {
+            n++;
+            AggregateCanvases.Wall w = AggregateCanvases.wall(g, snap, s.groups);
+            if (w.events().isEmpty()) {
+                failed.add(g.name + "（它的事件都不在白板上了）");
+                continue;
+            }
+            AggregateCanvas c = llm.draftCanvas(s, w.input(g, others.stream().filter(o -> !o.equals(g.name)).toList()));
+            if (c == null) {
+                failed.add(g.name + "（LLM 沒有回傳可用的結果）");
+                continue;
+            }
+            c.id = UUID.randomUUID().toString().substring(0, 6);
+            AggregateCanvases.fromWall(c, g, w);
+            AggregateCanvas earlier = s.canvases.stream().filter(x -> x.groupId.equals(g.id) && !"SKIPPED".equals(x.status))
+                    .reduce((x, y) -> y).orElse(null);
+            // what people answered on the earlier canvas stays answered (shown on the rules, no buttons again)
+            int carried = AggregateCanvases.carryOver(earlier, c);
+            for (AggregateCanvas old : s.canvases) if (old.groupId.equals(g.id) && "PROPOSED".equals(old.status)) old.status = "REPLACED";
+            s.canvases.add(c);
+            store.save(s);
+            msg.postRows(s, AggregateCanvases.text(c, n, targets.size()), AggregateCanvases.rows(s, c));
+            store.log(s.id, actor == null ? "bot" : actor, "canvas_proposal", Map.of("canvas", c.id, "group", g.id,
+                    "rules", c.rules.size(), "asked", c.rules.stream().filter(r -> r.ask).count(), "policies", c.policies.size(),
+                    "carried", carried));
+        }
+        int made = targets.size() - failed.size();
+        if (!failed.isEmpty()) msg.post(s, "這幾個沒有起草：" + String.join("、", failed) + "。可以用 /agg canvas name:<名稱> 再試一次。");
+        return made == 0 ? "沒有起草任何畫布。" : "已起草 " + made + " 張設計畫布：規則請參加的人按「是／不是」，主持人決定要不要畫到白板。";
+    }
+
+    public StormingService.ButtonResult onCanvasButton(Session s, String actor, String actorName, String[] parts) {
+        AggregateCanvas c = parts.length > 4 ? s.canvases.stream().filter(x -> x.id.equals(parts[3])).findFirst().orElse(null) : null;
+        if (c == null || !"PROPOSED".equals(c.status)) return StormingService.ButtonResult.reply("這張畫布已經處理過了（或有更新的版本）。");
+        switch (parts[4]) {
+            case "r" -> {
+                int i = parts.length > 6 ? Integer.parseInt(parts[5]) : -1;
+                if (i < 0 || i >= c.rules.size()) return StormingService.ButtonResult.reply("這個按鈕已失效。");
+                boolean yes = "y".equals(parts[6]);
+                CanvasRule r = c.rules.get(i);
+                r.answer = yes ? "YES" : "NO";
+                r.answeredBy = actor;
+                decide(s, "CANVAS_RULE", r.evidenceIds, "「" + c.name + "」規則「" + r.text + "」：" + (yes ? "是" : "不是"), null, actor);
+                return new StormingService.ButtonResult("已記錄。", "→ " + actorName + "：規則 " + (i + 1) + (yes ? " 是" : " 不是"), false, null);
+            }
+            case "t", "z" -> {
+                boolean t = "t".equals(parts[4]);
+                String level = parts.length > 5 ? parts[5] : "";
+                if (!(t ? List.of("LOW", "MEDIUM", "HIGH") : List.of("SMALL", "MEDIUM", "LARGE")).contains(level))
+                    return StormingService.ButtonResult.reply("這個按鈕已失效。");
+                Estimate e = t ? c.throughput : c.size;
+                e.chosen = level;
+                e.chosenBy = actor;
+                String what = (t ? "流量" : "大小") + "選「" + AggregateCanvases.level(level) + "」";
+                decide(s, "CANVAS_LEVEL", List.of(), "「" + c.name + "」" + what, null, actor);
+                return new StormingService.ButtonResult("已記錄。", "→ " + actorName + "：" + what, false, null);
+            }
+            case "apply" -> {
+                if (!s.isFacilitator(actor)) return StormingService.ButtonResult.reply("由主持人決定要不要畫到白板。");
+                String r = draw(s, c, actor);
+                boolean ok = "DRAWN".equals(c.status);
+                return new StormingService.ButtonResult(r, ok ? "→ 主持人畫到白板了" : null, ok, null);
+            }
+            case "skip" -> {
+                if (!s.isFacilitator(actor)) return StormingService.ButtonResult.reply("由主持人決定要不要畫到白板。");
+                c.status = "SKIPPED";
+                decide(s, "CANVAS_SKIP", List.of(), c.name, null, actor);
+                return StormingService.ButtonResult.done("→ 主持人決定「" + c.name + "」先不畫");
+            }
+            default -> {
+                return StormingService.ButtonResult.reply("這個按鈕已失效。");
+            }
+        }
+    }
+
+    /**
+     * Draws the canvas in a frame of its own: right of the last canvas frame, or below the board. A canvas drawn
+     * again for the same Aggregate replaces the earlier one in its frame. Everything can be undone.
+     */
+    private String draw(Session s, AggregateCanvas c, String actor) {
+        String token = board.token(s);
+        if (token == null) return "主持人還沒有連線 Miro，請先跑 /miro_connect。";
+        BoardSnapshot snap = read(s);
+        if (snap == null) return "讀不到白板。";
+        AggregateCanvases.Layout layout = AggregateCanvases.layout(c);
+        AggregateCanvas previous = s.canvases.stream()
+                .filter(x -> x != c && x.groupId.equals(c.groupId) && "DRAWN".equals(x.status)).reduce((a, b) -> b).orElse(null);
+        String frameId;
+        try {
+            if (previous != null && previous.frameId != null && snap.frames().containsKey(previous.frameId)) {
+                frameId = previous.frameId;
+                for (String id : previous.noteIds) try {
+                    editor.delete(token, s.boardId, id);
+                } catch (MiroClient.MiroApiException e) {
+                    // someone deleted it already
+                }
+                for (String id : previous.itemIds) try {
+                    editor.deleteLabel(token, s.boardId, id);
+                } catch (MiroClient.MiroApiException e) {
+                    // someone deleted it already
+                }
+                editor.resizeFrame(token, s.boardId, snap.frames().get(frameId), layout.width(), layout.height());
+            } else {
+                double[] at = AggregateCanvases.placement(snap, s.canvases, layout);
+                frameId = editor.createFrame(token, s.boardId, AggregateCanvases.FRAME_PREFIX + c.name, at[0], at[1], layout.width(), layout.height());
+            }
+        } catch (MiroClient.MiroApiException e) {
+            return "白板框開不起來：" + e.toUserMessage();
+        }
+        if (previous != null) previous.status = "REPLACED";
+        int failed = 0;
+        c.noteIds.clear();
+        c.itemIds.clear();
+        for (AggregateCanvases.Item it : layout.items()) {
+            try {
+                String id = switch (it.kind()) {
+                    case "box" -> editor.createBox(token, s.boardId, frameId, it.x(), it.y(), it.width(), it.height());
+                    case "note" -> editor.createInFrame(token, s.boardId, frameId, it.text(), it.color(), it.x(), it.y(), it.width());
+                    default -> editor.createText(token, s.boardId, frameId, it.text(), it.x(), it.y(), it.width(), it.fontSize(), !"credit".equals(it.kind()));
+                };
+                if (id != null) ("note".equals(it.kind()) ? c.noteIds : c.itemIds).add(id);
+            } catch (MiroClient.MiroApiException e) {
+                failed++;
+            }
+        }
+        c.frameId = frameId;
+        c.status = "DRAWN";
+        long kept = c.rules.stream().filter(AggregateCanvases::kept).count();
+        long dropped = c.rules.stream().filter(r -> "NO".equals(r.answer)).count();
+        long pending = c.rules.stream().filter(AggregateCanvases::pending).count();
+        decide(s, "CANVAS_DRAW", List.of(), c.name, "規則保留 " + kept + "、拿掉 " + dropped + "、待確認 " + pending, actor);
+        msg.post(s, "已把「" + c.name + "」的設計畫布畫到白板（框「" + AggregateCanvases.FRAME_PREFIX + c.name + "」）。"
+                + "一定要守的規則：保留 " + kept + " 條" + (dropped > 0 ? "、拿掉 " + dropped + " 條" : "")
+                + (pending > 0 ? "、待確認 " + pending + " 條（畫成「？」）" : "") + "；流量" + AggregateCanvases.level(c.throughput.levelNow())
+                + "、大小" + AggregateCanvases.level(c.size.levelNow()) + "。"
+                + (previous != null ? "這個 Aggregate 之前畫過，舊的內容已換掉。" : "")
+                + (failed > 0 ? "\n有 " + failed + " 個項目沒畫上去（Miro 回錯誤），可以 /storm undo 後再試一次。" : "")
+                + "\n要還原可以 /storm undo。");
+        return "已畫到白板。";
+    }
+
     /** /check rules, or entering the rules step. */
     public String checkRules(Session s, boolean botInitiated) {
         if (botInitiated && !SpeechGate.allow(s, SpeechGate.Kind.RULE_REPORT)) return "";
@@ -203,7 +374,7 @@ public class StormDesignService {
         context.addAll(snap.ofType(StickyType.EVENT));
         context.addAll(snap.ofType(StickyType.ACTOR));
         context.addAll(snap.ofType(StickyType.POLICY));
-        List<StormLlm.Story> stories = llm.draftBacklog(s, commands, context);
+        List<StormLlm.Story> stories = llm.draftBacklog(s, commands, context, AggregateCanvases.rulesByCommand(s.canvases));
         Map<String, Sticky> byId = new HashMap<>();
         commands.forEach(x -> byId.put(x.id, x));
         StringBuilder md = new StringBuilder("# Backlog 草稿（全部待人工審核）\n\n主軸：" + (s.focus == null ? "" : s.focus) + "\n");
@@ -212,8 +383,11 @@ public class StormDesignService {
             for (String c : st.criteria()) md.append("- 驗收：").append(c).append("\n");
         }
         store.log(s.id, "bot", "export_backlog", Map.of("stories", stories.size(), "commands", commands.size()));
-        msg.postFiles(s, "已產生 " + stories.size() + " 則 story 草稿（共 " + commands.size() + " 個 Command），全部標記「待人工審核」。",
-                List.of(StormMessenger.file("backlog.md", md.toString())));
+        List<AggregateCanvas> canvases = AggregateCanvases.latest(s.canvases);
+        List<FileUpload> files = new ArrayList<>(List.of(StormMessenger.file("backlog.md", md.toString())));
+        if (!canvases.isEmpty()) files.add(StormMessenger.file("aggregate-canvases.md", AggregateCanvases.markdown(s.focus, canvases)));
+        msg.postFiles(s, "已產生 " + stories.size() + " 則 story 草稿（共 " + commands.size() + " 個 Command），全部標記「待人工審核」。"
+                + (canvases.isEmpty() ? "" : "\n另附 " + canvases.size() + " 張 Aggregate 設計畫布；畫布上確認過的規則已寫進驗收條件草稿。"), files);
         return "已匯出 " + stories.size() + " 則草稿。";
     }
 

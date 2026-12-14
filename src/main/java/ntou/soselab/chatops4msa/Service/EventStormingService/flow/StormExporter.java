@@ -52,6 +52,16 @@ public final class StormExporter {
                 sb.append(String.join("、", names)).append("。理由：").append(g.reason).append("\n");
             }
         }
+        if (v.canvases != null && !AggregateCanvases.latest(v.canvases).isEmpty()) {
+            sb.append("\n## Aggregate 設計畫布\n\n");
+            for (AggregateCanvas c : AggregateCanvases.latest(v.canvases)) {
+                List<String> kept = c.rules.stream().filter(AggregateCanvases::kept).map(r -> r.text).toList();
+                List<String> asked = c.rules.stream().filter(AggregateCanvases::pending).map(r -> r.text).toList();
+                sb.append("- **").append(c.name).append("**（").append("DRAWN".equals(c.status) ? "已畫到白板" : "草稿").append("）狀態：")
+                        .append(String.join(" → ", c.states)).append("；一定要守的規則：").append(kept.isEmpty() ? "無" : String.join("；", kept))
+                        .append(asked.isEmpty() ? "" : "；待確認：" + String.join("；", asked)).append("\n");
+            }
+        }
         if (!v.contexts.isEmpty()) {
             sb.append("\n## Bounded Context\n\n");
             for (BoundedContext c : v.contexts) sb.append("- ").append(c.name).append("：").append(String.join("、", c.groupNames)).append("\n");

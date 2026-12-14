@@ -101,6 +101,12 @@ public class StormingService {
         return undoable(s, actor, "提出 Aggregate 候選", live -> design.propose(live, actor));
     }
 
+    public synchronized String aggCanvas(Session s, String actor, String name) {
+        if (demoOnly(s) != null) return demoOnly(s);
+        return undoable(s, actor, "起草 Aggregate 設計畫布" + (name == null || name.isBlank() ? "" : "「" + name.trim() + "」"),
+                live -> design.canvas(live, actor, name));
+    }
+
     public synchronized String contextAdd(Session s, String actor, String name, String contains) {
         if (demoOnly(s) != null) return demoOnly(s);
         return undoable(s, actor, "新增 Context「" + name + "」", live -> design.contextAdd(live, actor, name, contains));
@@ -294,6 +300,12 @@ public class StormingService {
             case "riskall" -> "全部具名接受風險";
             case "cf" -> "確認第 " + a3 + " 段";
             case "grp" -> "接受分群";
+            case "cv" -> switch (a4) {
+                case "r" -> "回答設計畫布的規則";
+                case "t", "z" -> "選設計畫布的" + ("t".equals(a4) ? "流量" : "大小");
+                case "apply" -> "把設計畫布畫到白板";
+                default -> "設計畫布先不畫";
+            };
             case "tl" -> "cancel".equals(a4) ? "不套用時間軸" : "q".equals(a4) ? "回答時間軸的問題" : "套用時間軸";
             case "bf" -> "move".equals(a3) ? "把第 " + a4 + " 段搬到白板" : "skip".equals(a3) ? "先不搬" : "自己寫主軸";
             case "recheck" -> "重新檢查";
@@ -871,6 +883,7 @@ public class StormingService {
         v.openItems = s.openItems;
         v.groups = s.groups;
         v.contexts = s.contexts;
+        v.canvases = s.canvases;
         v.deferredQuestions = s.deferredQuestions;
         v.timeline = s.timeline;
         v.votes = new LinkedHashMap<>(voteCounts(s));
@@ -967,6 +980,7 @@ public class StormingService {
             case PM_CONFIRM -> confirm(s);
             case SD_AGGREGATES -> design.propose(s, null);
             case SD_RULES -> design.checkRules(s, true);
+            case SD_CANVAS -> design.canvas(s, null, null);
             case SD_CONTEXTS -> msg.post(s, "請用 `/context add name:<名稱> contains:<Aggregate 名稱，用逗號分隔>` 劃出 Bounded Context。");
             case SD_EXPORT -> design.exportBacklog(s);
             default -> {
@@ -1363,6 +1377,9 @@ public class StormingService {
             }
             case "grp" -> {
                 return design.onGroupButton(s, actor, actorName, parts);
+            }
+            case "cv" -> {
+                return design.onCanvasButton(s, actor, actorName, parts);
             }
             case "tl" -> {
                 Proposal p = s.proposals.stream().filter(x -> x.id.equals(parts[3]) && "TIMELINE".equals(x.kind)).findFirst().orElse(null);

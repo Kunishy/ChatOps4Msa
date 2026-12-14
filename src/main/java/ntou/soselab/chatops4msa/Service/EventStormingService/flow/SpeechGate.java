@@ -15,7 +15,8 @@ public final class SpeechGate {
 
     public enum Kind {
         STEP_INFO, SLOWDOWN_PROPOSAL, GAP_QUESTION, NOISE_QUESTION, ORDER_QUESTION,
-        PEOPLE_QUESTION, HOTSPOT_QUESTION, TRIGGER_REPORT, CONFIRM_CHECKLIST, VOTE, GROUP_PROPOSAL, RULE_REPORT
+        PEOPLE_QUESTION, HOTSPOT_QUESTION, TRIGGER_REPORT, CONFIRM_CHECKLIST, VOTE, GROUP_PROPOSAL, RULE_REPORT,
+        CANVAS_PROPOSAL
     }
 
     public static boolean allow(Session session, Kind kind) {
@@ -35,6 +36,7 @@ public final class SpeechGate {
             case PM_CONFIRM -> kind == Kind.CONFIRM_CHECKLIST;
             case SD_AGGREGATES -> kind == Kind.GROUP_PROPOSAL;
             case SD_RULES -> kind == Kind.RULE_REPORT;
+            case SD_CANVAS -> kind == Kind.CANVAS_PROPOSAL;
             default -> false;
         };
     }

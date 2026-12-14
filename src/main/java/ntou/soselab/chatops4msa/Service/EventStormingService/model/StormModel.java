@@ -42,6 +42,7 @@ public final class StormModel {
         SD_REVIEW(Stage.DESIGN, "回顧事件牆"),
         SD_AGGREGATES(Stage.DESIGN, "Aggregate 候選"),
         SD_RULES(Stage.DESIGN, "檢查兩條規則"),
+        SD_CANVAS(Stage.DESIGN, "Aggregate 設計畫布"),
         SD_CONTEXTS(Stage.DESIGN, "劃邊界"),
         SD_EXPORT(Stage.DESIGN, "匯出開發工作"),
         CLOSED(null, "已結束");
@@ -152,6 +153,77 @@ public final class StormModel {
         public List<String> groupNames = new ArrayList<>();
     }
 
+    /**
+     * One Aggregate Design Canvas (adapted from DDD Crew's canvas, CC BY-SA 4.0), drafted by the bot from an
+     * accepted Aggregate group and the wall around it. People answer the rules and pick the two levels; the
+     * facilitator draws it on the board. Commands and events come from the board (connectors), not from the LLM.
+     */
+    public static class AggregateCanvas {
+        public String id;
+        public String groupId;
+        public String name;
+        public String description;
+        public List<String> states = new ArrayList<>();
+        /** "from → to：by" lines; from is empty for the state a new instance starts in. */
+        public List<Transition> transitions = new ArrayList<>();
+        /** Enforced invariants: the ones with evidence, then the questions the board could not answer (ask = true). */
+        public List<CanvasRule> rules = new ArrayList<>();
+        public List<CanvasRule> policies = new ArrayList<>();
+        /** Questions the LLM could not put as a rule to answer yes or no; shown and exported, never kept as rules. */
+        public List<String> openQuestions = new ArrayList<>();
+        /** Handled commands with the events each creates (sticky ids on the board when drafted). */
+        public List<CommandEvents> commands = new ArrayList<>();
+        public List<String> eventIds = new ArrayList<>();
+        /** Texts of the stickies above, so the canvas can be drawn and exported after the board changes. */
+        public Map<String, String> texts = new LinkedHashMap<>();
+        public Map<String, String> colors = new LinkedHashMap<>();
+        public Estimate throughput = new Estimate();
+        public Estimate size = new Estimate();
+        public List<String> warnings = new ArrayList<>();
+        public String status = "PROPOSED"; // PROPOSED, DRAWN, SKIPPED, REPLACED
+        public String frameId;
+        /** What the bot put in the frame: copied stickies, and texts and boxes. */
+        public List<String> noteIds = new ArrayList<>();
+        public List<String> itemIds = new ArrayList<>();
+    }
+
+    public static class Transition {
+        public String from;
+        public String to;
+        public String by;
+    }
+
+    public static class CanvasRule {
+        public String text;
+        public String basis;
+        public List<String> evidenceIds = new ArrayList<>();
+        /** true: the board did not show it, so the bot asks instead of assuming. */
+        public boolean ask;
+        public String answer;        // null until someone answers: YES or NO
+        public String answeredBy;
+    }
+
+    public static class CommandEvents {
+        public String commandId;
+        public List<String> eventIds = new ArrayList<>();
+        /** true when the bot matched them by position (no connector on the board). */
+        public boolean byPosition;
+    }
+
+    /** Throughput (a: command rate, b: clients) or size (a: events per instance, b: lifetime), with a level. */
+    public static class Estimate {
+        public String a;
+        public String b;
+        public String level;         // LOW, MEDIUM, HIGH
+        public String why;
+        public String chosen;        // the level a person picked, null = the bot's
+        public String chosenBy;
+
+        public String levelNow() {
+            return chosen != null ? chosen : level;
+        }
+    }
+
     public static class Session {
         public String id;
         public String name;
@@ -179,6 +251,7 @@ public final class StormModel {
         public List<Proposal> proposals = new ArrayList<>();
         public List<Group> groups = new ArrayList<>();
         public List<BoundedContext> contexts = new ArrayList<>();
+        public List<AggregateCanvas> canvases = new ArrayList<>();
         /** Questions found during voting, carried to the next session instead of being asked now. */
         public List<String> deferredQuestions = new ArrayList<>();
         public List<String> versionIds = new ArrayList<>();
@@ -254,6 +327,7 @@ public final class StormModel {
         public List<OpenItem> openItems = new ArrayList<>();
         public List<Group> groups = new ArrayList<>();
         public List<BoundedContext> contexts = new ArrayList<>();
+        public List<AggregateCanvas> canvases = new ArrayList<>();
         public List<String> deferredQuestions = new ArrayList<>();
         public String summary;
         /** The applied /timeline plan (TimelinePlan JSON), null when the session never applied one. */

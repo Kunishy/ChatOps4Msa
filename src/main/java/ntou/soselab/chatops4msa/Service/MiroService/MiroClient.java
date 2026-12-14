@@ -276,6 +276,10 @@ public class MiroClient {
             ResponseEntity<String> response = restTemplate.exchange(url, method, new HttpEntity<>(jsonBody, headers), String.class);
             return response.getBody() == null ? "{}" : response.getBody();
         } catch (HttpStatusCodeException e) {
+            // Miro says what was wrong with a request in the body (never holds the token); keep it for debugging
+            String body = e.getResponseBodyAsString();
+            System.out.println("[Miro] " + method + " " + url.replace(BASE_URL, "") + " → " + e.getStatusCode().value()
+                    + (body == null || body.isBlank() ? "" : ": " + (body.length() > 300 ? body.substring(0, 300) + "…" : body)));
             throw new MiroApiException(e.getStatusCode().value());
         }
     }

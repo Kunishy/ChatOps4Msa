@@ -15,7 +15,8 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Loads prompts/storming/{task}_v{version}.txt. A prompt file has a system part, then a line
  * "=== USER ===", then the user template with {placeholders}. The version used for each task comes from
- * storming.prompts.{task}.version (default 1) and is written to the call log with the prompt's hash.
+ * storming.prompts.{task}.version (default: the newest file of that task) and is written to the call log
+ * with the prompt's hash.
  */
 @Component
 public class PromptRegistry {
@@ -36,8 +37,18 @@ public class PromptRegistry {
     }
 
     public Prompt get(String task) {
-        int version = Integer.parseInt(env.getProperty("storming.prompts." + task + ".version", "1"));
+        String configured = env.getProperty("storming.prompts." + task + ".version");
+        int version = configured == null ? newest.computeIfAbsent(task, PromptRegistry::newestVersion) : Integer.parseInt(configured);
         return cache.computeIfAbsent(task + "_v" + version, key -> load(task, version));
+    }
+
+    private final Map<String, Integer> newest = new ConcurrentHashMap<>();
+
+    /** The highest n with prompts/storming/{task}_v{n}.txt on the classpath, counting up from 1. */
+    static int newestVersion(String task) {
+        int version = 1;
+        while (new ClassPathResource("prompts/storming/" + task + "_v" + (version + 1) + ".txt").exists()) version++;
+        return version;
     }
 
     private Prompt load(String task, int version) {

@@ -18,6 +18,8 @@ import java.util.*;
  *       proposal go in a row under the timeline; nothing is deleted.</li>
  *   <li>Only stickies in the frame that holds most of the events move. When the timeline does not fit, the frame
  *       grows to the right and down; its top-left corner stays where it is.</li>
+ *   <li>Above each phase goes its title (number, name, start and end), and between two phases a vertical line
+ *       after the pivotal event the timeline is cut at.</li>
  * </ul>
  * Positions of stickies in a frame are relative to the frame's top-left corner, as Miro returns them.
  */
@@ -28,13 +30,21 @@ public final class TimelineLayout {
     static final double ROW_GAP = 20;
     static final double PHASE_GAP = 120;
     static final double SIDE_ROW_GAP = 260;
+    /** Room above the lane for the phase titles. */
+    static final double TITLE_ROW = 160;
+    static final double DIVIDER_WIDTH = 12;
 
     public record Move(String id, double x, double y, double fromX, double fromY) {
     }
 
+    /** A phase title ("title": text) or the line between two phases ("divider": a thin shape); x and y are its center. */
+    public record Label(String kind, String text, double x, double y, double width, double height) {
+    }
+
     /** frameId null: the stickies are not in a frame. newWidth/newHeight 0: the frame keeps its size. */
     public record Result(String frameId, List<Move> moves, double newWidth, double newHeight, double oldWidth,
-                         double oldHeight, List<String> sideRow, List<String> notInFrame, List<String> gone) {
+                         double oldHeight, List<String> sideRow, List<String> notInFrame, List<String> gone,
+                         List<Label> labels) {
         public boolean growsFrame() {
             return newWidth > 0;
         }
@@ -74,14 +84,14 @@ public final class TimelineLayout {
             w = Math.max(w, size(s)[0]);
             h = Math.max(h, size(s)[1]);
         }
-        if (w == 0) return new Result(frameId, List.of(), 0, 0, 0, 0, List.of(), notInFrame, gone);
+        if (w == 0) return new Result(frameId, List.of(), 0, 0, 0, 0, List.of(), notInFrame, gone, List.of());
         double columnWidth = w + COLUMN_GAP;
         double rowHeight = h + ROW_GAP;
 
         List<Sticky> laneEvents = new ArrayList<>();
         for (String id : planned) if (movable.contains(id)) laneEvents.add(byId.get(id));
         double left = Math.max(MARGIN + w / 2, laneEvents.stream().mapToDouble(s -> s.x).min().orElse(MARGIN + w / 2));
-        double top = Math.max(MARGIN + h / 2, laneEvents.stream().mapToDouble(s -> s.y).min().orElse(MARGIN + h / 2));
+        double top = Math.max(MARGIN + TITLE_ROW + h / 2, laneEvents.stream().mapToDouble(s -> s.y).min().orElse(MARGIN + TITLE_ROW + h / 2));
         if (frameId == null) {
             left = laneEvents.stream().mapToDouble(s -> s.x).min().orElse(0);
             top = laneEvents.stream().mapToDouble(s -> s.y).min().orElse(0);
@@ -95,12 +105,19 @@ public final class TimelineLayout {
         double x = left;
         double bottom = top;
         boolean firstPhase = true;
+        List<double[]> spans = new ArrayList<>();          // per placed phase: first and last column x
+        List<TimelinePlan.Phase> placedPhases = new ArrayList<>();
         for (TimelinePlan.Phase phase : plan.phases()) {
             boolean placedAny = false;
             for (List<String> column : phase.columns()) {
                 List<String> here = column.stream().filter(movable::contains).toList();
                 if (here.isEmpty()) continue;
                 if (!placedAny && !firstPhase) x += PHASE_GAP;
+                if (!placedAny) {
+                    spans.add(new double[]{x, x});
+                    placedPhases.add(phase);
+                }
+                spans.get(spans.size() - 1)[1] = x;
                 placedAny = true;
                 double y = top;
                 for (String id : here) {
@@ -121,6 +138,22 @@ public final class TimelineLayout {
             if (placedAny) firstPhase = false;
         }
         double timelineRight = x - columnWidth;
+
+        // titles above the phases, lines between them
+        List<Label> labels = new ArrayList<>();
+        double titleY = top - h / 2 - TITLE_ROW / 2;
+        for (int i = 0; i < spans.size(); i++) {
+            double[] span = spans.get(i);
+            TimelinePlan.Phase phase = placedPhases.get(i);
+            int number = plan.phases().indexOf(phase) + 1;
+            String title = number + ". " + phase.name() + (phase.scope().isEmpty() ? "" : "\n" + phase.scope());
+            labels.add(new Label("title", title, (span[0] + span[1]) / 2, titleY, Math.max(w, span[1] - span[0] + w), TITLE_ROW - 40));
+            if (i + 1 < spans.size()) {
+                double lineX = (span[1] + spans.get(i + 1)[0]) / 2;
+                double lineTop = top - h / 2 - TITLE_ROW, lineBottom = bottom + h / 2;
+                labels.add(new Label("divider", "", lineX, (lineTop + lineBottom) / 2, DIVIDER_WIDTH, lineBottom - lineTop));
+            }
+        }
 
         // everything else in the frame: a row under the timeline, in its current left-to-right order
         Set<String> offIds = new HashSet<>();
@@ -155,12 +188,16 @@ public final class TimelineLayout {
                 moves.add(new Move(s.id, p[0], p[1], s.x, s.y));
         }
         double newWidth = 0, newHeight = 0;
+        for (Label l : labels) {
+            needRight = Math.max(needRight, l.x() + l.width() / 2 + MARGIN);
+            needBottom = Math.max(needBottom, l.y() + l.height() / 2 + MARGIN);
+        }
         if (frame != null && (needRight > frame.width() || needBottom > frame.height())) {
             newWidth = Math.ceil(Math.max(frame.width(), needRight));
             newHeight = Math.ceil(Math.max(frame.height(), needBottom));
         }
         return new Result(frameId, moves, newWidth, newHeight,
-                frame == null ? 0 : frame.width(), frame == null ? 0 : frame.height(), sideRow, notInFrame, gone);
+                frame == null ? 0 : frame.width(), frame == null ? 0 : frame.height(), sideRow, notInFrame, gone, labels);
     }
 
     private static double[] size(Sticky s) {
@@ -171,47 +208,56 @@ public final class TimelineLayout {
 
     // ---------- what the room reads in Discord ----------
 
-    private static final int PHASE_LINE_LIMIT = 160;
+    private static final int PHASE_LINE_LIMIT = 120;
 
-    /** The proposal message: phases with their events, what will not go on the timeline, what is unsure. */
+    /**
+     * The proposal message: each phase with where it starts and ends, who does it, what it produces and why
+     * it is cut there, what the bot already fixed itself, what will not go on the timeline, and what applying
+     * will move. People only decide (the buttons and menus under it).
+     */
     public static String proposalText(TimelinePlan plan, List<Sticky> board, Result layout, Mode mode) {
         Map<String, Sticky> byId = new HashMap<>();
         for (Sticky s : board) byId.put(s.id, s);
         StringBuilder sb = new StringBuilder();
-        sb.append("我建議的時間軸：").append(plan.phases().size()).append(" 段，共 ").append(plan.eventCount())
-                .append(" 張事件，由左到右。");
+        sb.append("我把流程切成 ").append(plan.phases().size()).append(" 段，共 ").append(plan.eventCount())
+                .append(" 張事件，由左到右：");
         int n = 1;
         for (TimelinePlan.Phase p : plan.phases()) {
+            sb.append("\n\n**").append(n).append(". ").append(p.name()).append("**（").append(p.size()).append(" 張）");
+            if (!p.scope().isEmpty()) sb.append(p.scope());
+            if (p.size() > TimelinePlan.MAX_PHASE) sb.append("　⚠ 偏大，可以再切");
+            else if (p.size() < TimelinePlan.MIN_PHASE && plan.phases().size() > 1) sb.append("　⚠ 偏小，可以和隔壁合併");
+            List<String> facts = new ArrayList<>();
+            if (!p.owners().isEmpty()) facts.add("主要的人：" + p.owners());
+            if (!p.outcome().isEmpty()) facts.add("成果：" + p.outcome());
+            if (!facts.isEmpty()) sb.append("\n　").append(String.join("｜", facts));
             List<String> columns = new ArrayList<>();
-            int count = 0;
-            for (List<String> c : p.columns()) {
-                List<String> texts = c.stream().map(id -> text(byId, id)).toList();
-                columns.add(String.join("／", texts));
-                count += c.size();
-            }
+            for (List<String> c : p.columns()) columns.add(String.join("／", c.stream().map(id -> text(byId, id)).toList()));
             String line = String.join(" → ", columns);
             if (line.length() > PHASE_LINE_LIMIT) line = line.substring(0, PHASE_LINE_LIMIT) + "…";
-            sb.append("\n**").append(n++).append(". ").append(p.name()).append("**（").append(count).append("）：").append(line);
+            sb.append("\n　事件：").append(line);
+            if (n < plan.phases().size() && !p.to().isEmpty())
+                sb.append("\n　✂ 切在「").append(text(byId, p.to())).append("」之後").append(p.cut().isEmpty() ? "" : "：" + p.cut());
+            n++;
         }
         if (mode == Mode.NOVICE)
-            sb.append("\n（「／」表示放在同一欄、上下疊：意思相同或同時發生。重複的便利貼不會被刪掉，之後再討論要不要合併。）");
+            sb.append("\n\n（「／」表示放在同一欄、上下疊：意思相同或同時發生。重複的便利貼不會被刪掉，之後再討論要不要合併。✂ 的地方就是關鍵事件：流程在那裡轉折。）");
 
-        if (!plan.off().isEmpty()) {
-            sb.append("\n\n不排進時間軸的 ").append(plan.off().size()).append(" 張（套用後放到時間軸下方，不會刪除）：");
-            for (TimelinePlan.Note o : plan.off())
-                sb.append("\n・").append(text(byId, o.id())).append(o.reason().isBlank() ? "" : "：" + o.reason());
+        if (!plan.fixes().isEmpty()) {
+            sb.append("\n\n我先自己修正了：");
+            for (String f : plan.fixes()) sb.append("\n・").append(f);
         }
-        if (!plan.unsure().isEmpty()) {
-            sb.append("\n\n位置不確定，請大家看一下：");
-            for (TimelinePlan.Note u : plan.unsure())
-                sb.append("\n・").append(text(byId, u.id())).append(u.reason().isBlank() ? "" : "：" + u.reason());
+        if (!plan.off().isEmpty()) {
+            sb.append("\n\n不排進時間軸的 ").append(plan.off().size()).append(" 張（感想、需求、問句、系統名稱或超出主軸；套用後放到時間軸下方，不會刪除）：");
+            sb.append(String.join("、", plan.off().stream().map(o -> text(byId, o.id())).toList()));
         }
         if (!plan.wrongColor().isEmpty()) {
-            sb.append("\n\n這幾張不是橙色，但讀起來是事件，所以排進了時間軸（顏色沒有改，要不要改由大家決定）：");
-            for (String id : plan.wrongColor()) {
-                Sticky s = byId.get(id);
-                sb.append("\n・").append(text(byId, id)).append(s == null ? "" : "（" + s.color + "）");
-            }
+            sb.append("\n\n這幾張不是橙色，但讀起來是事件，所以排進了時間軸（顏色沒有改）：");
+            sb.append(String.join("、", plan.wrongColor().stream().map(id -> text(byId, id)).toList()));
+        }
+        if (!plan.unsure().isEmpty()) {
+            sb.append("\n\n段內先後我拿不準的 ").append(plan.unsure().size()).append(" 張，套用後可以直接在白板上調：");
+            sb.append(String.join("、", plan.unsure().stream().map(u -> text(byId, u.id())).toList()));
         }
         int attached = (int) plan.attach().keySet().stream().filter(byId::containsKey).count();
         long others = board.stream().filter(s -> s.type != StickyType.EVENT && !plan.wrongColor().contains(s.id)
@@ -219,12 +265,31 @@ public final class TimelineLayout {
         if (others > 0)
             sb.append("\n\n其他顏色的便利貼 ").append(others).append(" 張：").append(attached)
                     .append(" 張會跟著它在講的事件一起移動，其餘放到時間軸下方。");
-        sb.append("\n\n套用後會移動 ").append(layout.moves().size()).append(" 張，只改位置，不改內容、不刪除。");
+        sb.append("\n\n套用後會移動 ").append(layout.moves().size()).append(" 張，並在每段上方加段名、段和段之間畫分隔線；只改位置，不改內容、不刪除。");
         if (layout.growsFrame())
             sb.append("時間軸比白板框長，白板框會從 ").append(Math.round(layout.oldWidth())).append("×").append(Math.round(layout.oldHeight()))
                     .append(" 加大到 ").append(Math.round(layout.newWidth())).append("×").append(Math.round(layout.newHeight())).append("（左上角不動）。");
         if (!layout.notInFrame().isEmpty())
             sb.append("有 ").append(layout.notInFrame().size()).append(" 張事件不在同一個白板框裡，不會移動。");
+        sb.append("\n主持人決定：全部照這樣、拿掉某個切點（兩段合併）、或某段再切。");
+        return sb.toString();
+    }
+
+    /** The questions only people can answer: which of two phases an event belongs to. Null when there are none. */
+    public static String questionsText(TimelinePlan plan, List<Sticky> board) {
+        List<TimelinePlan.Question> open = plan.openQuestions();
+        if (open.isEmpty()) return null;
+        Map<String, Sticky> byId = new HashMap<>();
+        for (Sticky s : board) byId.put(s.id, s);
+        StringBuilder sb = new StringBuilder("需要大家決定的 " + open.size() + " 題（參加的人都可以按；沒人回答就照我的判斷）：");
+        int n = 1;
+        for (TimelinePlan.Question q : plan.questions()) {
+            if (q.answered()) continue;
+            TimelinePlan.Phase a = plan.phases().get(q.phase()), b = plan.phases().get(q.alt());
+            sb.append("\n").append(n++).append(". 「").append(text(byId, q.id())).append("」放第 ").append(q.phase() + 1)
+                    .append(" 段「").append(a.name()).append("」還是第 ").append(q.alt() + 1).append(" 段「").append(b.name()).append("」？")
+                    .append(q.why().isEmpty() ? "" : "（" + q.why() + "）");
+        }
         return sb.toString();
     }
 

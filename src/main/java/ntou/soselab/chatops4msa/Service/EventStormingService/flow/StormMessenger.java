@@ -83,6 +83,17 @@ public class StormMessenger {
         t.sendMessage(parts.get(parts.size() - 1)).setComponents(rows).queue();
     }
 
+    /** Text with ready-made rows of components (select menus, buttons) on its last part; at most 5 rows. */
+    public void postRows(Session session, String text, List<ActionRow> rows) {
+        ThreadChannel t = thread(session);
+        if (t == null) return;
+        List<String> parts = split(text);
+        for (int i = 0; i < parts.size() - 1; i++) t.sendMessage(parts.get(i)).queue();
+        String last = parts.get(parts.size() - 1);
+        if (rows.isEmpty()) t.sendMessage(last).queue();
+        else t.sendMessage(last).setComponents(rows.subList(0, Math.min(5, rows.size()))).queue();
+    }
+
     public static FileUpload file(String name, String content) {
         return FileUpload.fromData(content.getBytes(StandardCharsets.UTF_8), name);
     }

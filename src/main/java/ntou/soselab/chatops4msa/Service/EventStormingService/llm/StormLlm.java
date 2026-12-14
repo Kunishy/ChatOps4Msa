@@ -93,7 +93,56 @@ public class StormLlm {
             List<String> added = draft.problems().subList(before, draft.problems().size());
             order.log(callLog, session, added.isEmpty() ? "ok" : String.join("; ", added));
         }
-        return draft.finish();
+        TimelinePlan plan = draft.finish();
+        // a phase too big to talk about in one go: the bot cuts it again itself (people can merge it back)
+        Map<String, String> texts = new HashMap<>();
+        eventsByX.forEach(s -> texts.put(s.id, s.text));
+        others.forEach(s -> texts.put(s.id, s.text));
+        java.util.function.Function<String, String> textOf = id -> texts.getOrDefault(id, "");
+        for (int k = plan.phases().size() - 1; k >= 0; k--) {
+            TimelinePlan.Phase big = plan.phases().get(k);
+            if (big.size() <= TimelinePlan.MAX_PHASE) continue;
+            TimelinePlan split = splitPhase(session, focus, plan, k, textOf);
+            if (split == null) continue;
+            List<String> fixes = new ArrayList<>(plan.fixes());
+            int parts = split.phases().size() - plan.phases().size() + 1;
+            fixes.add("「" + big.name() + "」有 " + big.size() + " 張，太大，我先把它再切成 " + parts + " 段（"
+                    + String.join("、", split.phases().subList(k, k + parts).stream().map(TimelinePlan.Phase::name).toList()) + "）");
+            fixes.addAll(split.fixes());
+            plan = split.withFixes(fixes);
+        }
+        return plan;
+    }
+
+    /**
+     * Cuts phase k of a plan again (the facilitator found it too big): the model only says where, in the
+     * order already on the timeline. Null when it did not answer or the answer cannot be used.
+     */
+    private static final int MAX_SPLIT = 3;
+
+    public TimelinePlan splitPhase(Session session, String focus, TimelinePlan plan, int k, java.util.function.Function<String, String> textOf) {
+        if (k < 0 || k >= plan.phases().size()) return null;
+        TimelinePlan.SplitInput input = plan.splitInput(k, textOf);
+        Map<String, String> values = ctx.base(session);
+        values.put("focus", focus == null || focus.isBlank() ? "（未提供）" : focus);
+        values.put("segment", input.text());
+        Raw raw = call(session, "timeline_split", values);
+        if (raw == null) return null;
+        TimelinePlan split = plan.splitBy(k, raw.json, input.idOf(), textOf);
+        int parts = split == null ? 0 : split.phases().size() - plan.phases().size() + 1;
+        raw.log(callLog, session, split == null ? "rejected: parts missing, unknown or out of order"
+                : parts > MAX_SPLIT ? "ok, " + parts + " parts merged down to " + MAX_SPLIT : "ok");
+        // asked for 2 or 3: more pieces are merged back, the smallest neighbours first
+        while (split != null && parts > MAX_SPLIT) {
+            int best = k;
+            for (int j = k; j + 1 < k + parts; j++)
+                if (split.phases().get(j).size() + split.phases().get(j + 1).size()
+                        < split.phases().get(best).size() + split.phases().get(best + 1).size()) best = j;
+            List<String> fixes = split.fixes();
+            split = split.merge(best, textOf).withFixes(fixes);
+            parts--;
+        }
+        return split;
     }
 
     // ---------- tasks ----------

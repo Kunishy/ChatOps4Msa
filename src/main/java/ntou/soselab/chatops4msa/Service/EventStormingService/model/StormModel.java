@@ -184,6 +184,8 @@ public final class StormModel {
         public List<String> versionIds = new ArrayList<>();
         /** The /timeline plan (TimelinePlan JSON) last applied to the board; saved with the locked version. */
         public String timeline;
+        /** Phase titles and the lines between phases the bot put on the board with that timeline (Miro item ids). */
+        public List<String> timelineLabels = new ArrayList<>();
         /**
          * Process Modelling from a Big Picture version: the segments offered to pick from (TimelinePlan JSON,
          * the version's own timeline or one made at the start), the segment picked (1-based, 0 = none yet) and

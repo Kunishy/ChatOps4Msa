@@ -190,6 +190,69 @@ public class MiroClient {
     }
 
     /**
+     * A text item (content may hold &lt;p&gt; and &lt;strong&gt;); x and y relative to the frame's top-left when
+     * frameId is given, otherwise on the board. Height follows the text. Returns the new id.
+     */
+    public String createText(String token, String boardId, String frameId, String content, double x, double y, double width, int fontSize) {
+        JSONObject payload = new JSONObject()
+                .put("data", new JSONObject().put("content", content))
+                .put("style", new JSONObject().put("fontSize", String.valueOf(fontSize)).put("textAlign", "left").put("color", "#1a1a1a"))
+                .put("position", new JSONObject().put("x", x).put("y", y))
+                .put("geometry", new JSONObject().put("width", width));
+        if (frameId != null) payload.put("parent", new JSONObject().put("id", frameId));
+        String body = send(token, HttpMethod.POST, BASE_URL + "/boards/" + boardId + "/texts", payload.toString());
+        return new JSONObject(body).optString("id", null);
+    }
+
+    /** A filled rectangle (used as a line between phases); position as in {@link #createText}. Returns the new id. */
+    public String createRectangle(String token, String boardId, String frameId, String fillColor, double x, double y, double width, double height) {
+        return createShape(token, boardId, frameId, "rectangle", fillColor, fillColor, x, y, width, height);
+    }
+
+    /** A shape (rectangle, round_rectangle, ...) with its own border color; position as in {@link #createText}. */
+    public String createShape(String token, String boardId, String frameId, String shape, String fillColor, String borderColor,
+                              double x, double y, double width, double height) {
+        JSONObject payload = new JSONObject()
+                .put("data", new JSONObject().put("shape", shape))
+                .put("style", new JSONObject().put("fillColor", fillColor).put("fillOpacity", "1.0").put("borderColor", borderColor))
+                .put("position", new JSONObject().put("x", x).put("y", y))
+                .put("geometry", new JSONObject().put("width", width).put("height", height));
+        if (frameId != null) payload.put("parent", new JSONObject().put("id", frameId));
+        String body = send(token, HttpMethod.POST, BASE_URL + "/boards/" + boardId + "/shapes", payload.toString());
+        return new JSONObject(body).optString("id", null);
+    }
+
+    /** Any item (type, data, style, position, geometry, parent), for undo of a deleted text or shape. */
+    public JSONObject getItem(String token, String boardId, String itemId) {
+        return new JSONObject(send(token, HttpMethod.GET, BASE_URL + "/boards/" + boardId + "/items/" + itemId, null));
+    }
+
+    /** Re-creates a text or shape from a {@link #getItem} snapshot; returns the new id (null for other types). */
+    public String createItemFromSnapshot(String token, String boardId, JSONObject snapshot) {
+        String type = snapshot.optString("type");
+        JSONObject data = snapshot.optJSONObject("data"), style = snapshot.optJSONObject("style");
+        JSONObject pos = snapshot.optJSONObject("position"), geometry = snapshot.optJSONObject("geometry");
+        JSONObject parent = snapshot.optJSONObject("parent");
+        String frameId = parent != null && parent.has("id") ? parent.getString("id") : null;
+        double x = pos == null ? 0 : pos.optDouble("x", 0), y = pos == null ? 0 : pos.optDouble("y", 0);
+        double width = geometry == null ? 100 : geometry.optDouble("width", 100);
+        if ("text".equals(type)) {
+            int fontSize = 24;
+            try {
+                fontSize = (int) Double.parseDouble(style == null ? "24" : style.optString("fontSize", "24"));
+            } catch (NumberFormatException ignored) {
+            }
+            return createText(token, boardId, frameId, data == null ? "" : data.optString("content", ""), x, y, width, fontSize);
+        }
+        if ("shape".equals(type)) {
+            String fill = style == null ? "#1a1a1a" : style.optString("fillColor", "#1a1a1a");
+            return createShape(token, boardId, frameId, data == null ? "rectangle" : data.optString("shape", "rectangle"), fill,
+                    style == null ? fill : style.optString("borderColor", fill), x, y, width, geometry == null ? 100 : geometry.optDouble("height", 100));
+        }
+        return null;
+    }
+
+    /**
      * Deletes an item. Only called after a person decided it.
      */
     public void deleteItem(String token, String boardId, String itemId) {

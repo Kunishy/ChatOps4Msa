@@ -24,7 +24,7 @@ public final class SpeechGate {
         if (kind == Kind.STEP_INFO) return true;
         return switch (step) {
             case BP_BRAINSTORM, PM_EVENTS -> kind == Kind.SLOWDOWN_PROPOSAL;   // record only
-            case BP_TIMELINE -> false;                                          // people order the timeline; stay quiet
+            case BP_TIMELINE -> false;                                          // the bot proposes the cut itself; no other questions
             case BP_VOTING -> kind == Kind.VOTE;                                // no new gaps after voting starts
             case BP_GAPS -> kind == Kind.GAP_QUESTION;
             case BP_CLEANUP -> kind == Kind.NOISE_QUESTION;

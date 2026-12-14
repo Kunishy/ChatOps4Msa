@@ -97,6 +97,34 @@ public class MiroEditor {
         return id;
     }
 
+    /**
+     * A phase title (text: first line bold) or the line between two phases (a thin dark rectangle), in the
+     * frame when frameId is given; undo deletes it.
+     */
+    public String createLabel(String token, String boardId, String frameId, TimelineLayout.Label label) {
+        String id;
+        if ("divider".equals(label.kind())) {
+            id = miro.createRectangle(token, boardId, frameId, "#1a1a1a", label.x(), label.y(), label.width(), label.height());
+        } else {
+            StringBuilder content = new StringBuilder();
+            String[] lines = label.text().split("\n");
+            for (int i = 0; i < lines.length; i++) {
+                String line = lines[i].replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+                content.append("<p>").append(i == 0 ? "<strong>" + line + "</strong>" : line).append("</p>");
+            }
+            id = miro.createText(token, boardId, frameId, content.toString(), label.x(), label.y(), label.width(), 36);
+        }
+        if (id != null) record("DELETE", id, null, null, null, null);
+        return id;
+    }
+
+    /** Deletes a text or shape the bot made earlier; undo puts it back (with a new id). */
+    public void deleteLabel(String token, String boardId, String itemId) {
+        JSONObject snapshot = miro.getItem(token, boardId, itemId);
+        miro.deleteItem(token, boardId, itemId);
+        record("RESTORE_ITEM", itemId, snapshot.toString(), null, null, null);
+    }
+
     public void setPosition(String token, String boardId, String stickyId, double x, double y, double previousX, double previousY) {
         miro.updateStickyPosition(token, boardId, stickyId, x, y);
         record("SET_POSITION", stickyId, null, null, previousX, previousY);
@@ -127,6 +155,10 @@ public class MiroEditor {
                 switch (o.type) {
                     case "RESTORE" -> {
                         String created = miro.createStickyFromSnapshot(token, boardId, new JSONObject(o.snapshot));
+                        if (created != null) remap.put(o.stickyId, created);
+                    }
+                    case "RESTORE_ITEM" -> {
+                        String created = miro.createItemFromSnapshot(token, boardId, new JSONObject(o.snapshot));
                         if (created != null) remap.put(o.stickyId, created);
                     }
                     case "REPLACE" -> {

@@ -208,7 +208,10 @@ public class StormCommandListener extends ListenerAdapter {
                 return;
             }
             if (r.append() != null) {
-                String prefix = parts.length > 3 && "p".equals(parts[2]) ? "st:" + s.id + ":p:" + parts[3] + ":" : null;
+                String prefix = parts.length > 3 && "p".equals(parts[2]) ? "st:" + s.id + ":p:" + parts[3] + ":"
+                        // a timeline question: only that question's two buttons go away
+                        : parts.length > 5 && "tl".equals(parts[2]) && "q".equals(parts[4]) ? "st:" + s.id + ":tl:" + parts[3] + ":q:" + parts[5] + ":"
+                        : null;
                 editMessage(message, r.append(), r.clearButtons(), prefix);
             }
             event.getHook().sendMessage(r.ephemeral() == null ? "已記錄。" : r.ephemeral()).queue();
@@ -270,6 +273,10 @@ public class StormCommandListener extends ListenerAdapter {
             pickSegment(event, id.substring(4));
             return;
         }
+        if (id.startsWith("stt:")) {
+            timelineMenu(event, id.split(":"));
+            return;
+        }
         if (!id.startsWith("stj:")) return;
         Optional<Session> found = storm.byThread(event.getChannel().getId());
         if (found.isEmpty() || event.getSelectedOptions().isEmpty()) {
@@ -318,6 +325,38 @@ public class StormCommandListener extends ListenerAdapter {
             } catch (Exception e) {
                 r = "處理失敗：" + e.getMessage();
             }
+            event.getHook().sendMessage(r).queue();
+        });
+    }
+
+    /**
+     * The timeline proposal's menus (stt:{session}:{proposal}:merge|split): the old proposal message loses its
+     * menus and buttons when a new one is posted.
+     */
+    private void timelineMenu(StringSelectInteractionEvent event, String[] parts) {
+        Optional<Session> found = storm.byThread(event.getChannel().getId());
+        int k;
+        try {
+            k = Integer.parseInt(event.getValues().get(0));
+        } catch (RuntimeException e) {
+            k = -1;
+        }
+        if (parts.length < 4 || found.isEmpty() || !found.get().id.equals(parts[1]) || k < 0) {
+            event.reply("這個選單已失效。").setEphemeral(true).queue();
+            return;
+        }
+        int picked = k;
+        event.deferReply(true).queue();
+        Message message = event.getMessage();
+        workers.submit(() -> {
+            String r;
+            try {
+                r = storm.timelineMenu(found.get(), event.getUser().getId(), parts[2], parts[3], picked);
+            } catch (Exception e) {
+                r = "處理失敗：" + e.getMessage();
+            }
+            if ("已更新切法。".equals(r))
+                editMessage(message, "→ " + event.getUser().getName() + " 改了切法，新的提案在下面", true, null);
             event.getHook().sendMessage(r).queue();
         });
     }

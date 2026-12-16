@@ -10,6 +10,7 @@ import ntou.soselab.chatops4msa.Exception.CapabilityRoleException;
 import ntou.soselab.chatops4msa.Exception.ToolkitFunctionException;
 import ntou.soselab.chatops4msa.Service.CapabilityOrchestrator.CapabilityOrchestrator;
 import ntou.soselab.chatops4msa.Service.ChatOpsQueryLanguageService.CQLSubscriber;
+import ntou.soselab.chatops4msa.Service.EventStormingService.discord.StormThreadGuard;
 import ntou.soselab.chatops4msa.Service.LowCodeService.CapabilityConfigLoader;
 import ntou.soselab.chatops4msa.Service.MiroService.MiroTokenStore;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +26,7 @@ public class SlashCommandListener extends ListenerAdapter {
     private final JDAService jdaService;
     private final MiroTokenStore miroTokenStore;
     private final CapabilityConfigLoader configLoader;
+    private final StormThreadGuard stormThreadGuard;
 
     @Lazy
     @Autowired
@@ -32,13 +34,15 @@ public class SlashCommandListener extends ListenerAdapter {
                                 CQLSubscriber cqlSubscriber,
                                 JDAService jdaService,
                                 MiroTokenStore miroTokenStore,
-                                CapabilityConfigLoader configLoader) {
+                                CapabilityConfigLoader configLoader,
+                                StormThreadGuard stormThreadGuard) {
 
         this.orchestrator = orchestrator;
         this.cqlSubscriber = cqlSubscriber;
         this.jdaService = jdaService;
         this.miroTokenStore = miroTokenStore;
         this.configLoader = configLoader;
+        this.stormThreadGuard = stormThreadGuard;
     }
 
     /**
@@ -66,6 +70,8 @@ public class SlashCommandListener extends ListenerAdapter {
         if (MiroConnectListener.COMMANDS.contains(event.getFullCommandName())) return;
         // handled by StormCommandListener
         if (ntou.soselab.chatops4msa.Service.EventStormingService.discord.StormCommands.NAMES.contains(event.getName())) return;
+        // an EventStorming thread is for EventStorming only: other commands are turned away there
+        if (stormThreadGuard.turnAway(event)) return;
 
         System.out.println(">>> trigger slash command event");
 

@@ -261,7 +261,7 @@ public final class StormBridge {
 
     private static String texts(List<Sticky> stickies) {
         List<String> parts = new ArrayList<>();
-        for (Sticky s : stickies) parts.add(StormingService.truncate(s.text, 30));
+        for (Sticky s : stickies) parts.add(StormKit.truncate(s.text, 30));
         String joined = String.join("、", parts);
         return joined.length() <= 400 ? joined : joined.substring(0, 399) + "…";
     }

@@ -24,6 +24,7 @@ public class StormFlowService {
     private final StormLlm llm;
     private final StormMessenger msg;
     private final MiroEditor editor;
+    private final StormKit kit;
 
     public StormFlowService(StormStore store, BoardReader board, StormLlm llm, StormMessenger msg, MiroEditor editor) {
         this.store = store;
@@ -31,6 +32,7 @@ public class StormFlowService {
         this.llm = llm;
         this.msg = msg;
         this.editor = editor;
+        this.kit = new StormKit(store, board, msg);
     }
 
     static final String NOVICE = "UML 活動圖怎麼看：每個方塊是一個人或系統做的一件事（指令 → 它產生的事件），"
@@ -41,8 +43,8 @@ public class StormFlowService {
     public String draft(Session s, String actor) {
         if (actor == null && !SpeechGate.allow(s, SpeechGate.Kind.FLOW_PROPOSAL)) return "";
         if (s.stage != Stage.PROCESS) return "流程圖在 Process Modelling 畫。";
-        if (actor != null && (s.roleOf(actor) == null || s.roleOf(actor) == Role.OBSERVER)) return "請先 /storming join 再起草流程圖。";
-        BoardSnapshot snap = read(s);
+        if (actor != null && !StormKit.takesPart(s, actor)) return "請先 /storming join 再起草流程圖。";
+        BoardSnapshot snap = kit.read(s);
         if (snap == null) return "讀不到白板。";
         FlowCharts.Wall w = FlowCharts.wall(snap);
         if (w.steps().size() < 2) {
@@ -67,39 +69,33 @@ public class StormFlowService {
     }
 
     /** Buttons st:{session}:fl:{flow}:q:{i}:{k} | apply | skip. */
-    public StormingService.ButtonResult onButton(Session s, String actor, String actorName, String[] parts) {
-        FlowChart c = parts.length > 4 ? s.flows.stream().filter(x -> x.id.equals(parts[3])).findFirst().orElse(null) : null;
-        if (c == null || !"PROPOSED".equals(c.status)) return StormingService.ButtonResult.reply("這張流程圖已經處理過了（或有更新的版本）。");
-        switch (parts[4]) {
+    public ButtonResult onButton(Session s, String actor, String actorName, Press b) {
+        FlowChart c = b.args().size() > 1 ? s.flows.stream().filter(x -> x.id.equals(b.arg(0))).findFirst().orElse(null) : null;
+        if (c == null || !"PROPOSED".equals(c.status)) return ButtonResult.reply("這張流程圖已經處理過了（或有更新的版本）。");
+        switch (b.arg(1)) {
             case "q" -> {
-                int i, k;
-                try {
-                    i = Integer.parseInt(parts[5]);
-                    k = Integer.parseInt(parts[6]);
-                } catch (RuntimeException e) {
-                    return StormingService.ButtonResult.reply("這個按鈕已失效。");
-                }
+                int i = b.intArg(2, -1), k = b.intArg(3, -1);
                 if (i < 0 || i >= c.questions.size() || k < 0 || k >= c.questions.get(i).options.size())
-                    return StormingService.ButtonResult.reply("這個按鈕已失效。");
-                if (c.questions.get(i).answer != null) return StormingService.ButtonResult.reply("這一題已經有人回答了。");
+                    return ButtonResult.reply("這個按鈕已失效。");
+                if (c.questions.get(i).answer != null) return ButtonResult.reply("這一題已經有人回答了。");
                 String what = FlowCharts.answer(c, i, k, actor);
-                decide(s, "FLOW_PATH", List.of(), "流程圖「" + c.name + "」：" + what, null, actor);
-                return new StormingService.ButtonResult("已記錄。", "→ " + actorName + "：" + what, false, null);
+                kit.decide(s, "FLOW_PATH", List.of(), "流程圖「" + c.name + "」：" + what, null, actor);
+                return new ButtonResult("已記錄。", "→ " + actorName + "：" + what, false);
             }
             case "apply" -> {
-                if (!s.isFacilitator(actor)) return StormingService.ButtonResult.reply("由主持人決定要不要畫到白板。");
+                if (!s.isFacilitator(actor)) return ButtonResult.reply("由主持人決定要不要畫到白板。");
                 String r = draw(s, c, actor);
                 boolean ok = "DRAWN".equals(c.status);
-                return new StormingService.ButtonResult(r, ok ? "→ 主持人畫到白板了" : null, ok, null);
+                return new ButtonResult(r, ok ? "→ 主持人畫到白板了" : null, ok);
             }
             case "skip" -> {
-                if (!s.isFacilitator(actor)) return StormingService.ButtonResult.reply("由主持人決定要不要畫到白板。");
+                if (!s.isFacilitator(actor)) return ButtonResult.reply("由主持人決定要不要畫到白板。");
                 c.status = "SKIPPED";
-                decide(s, "FLOW_SKIP", List.of(), c.name, null, actor);
-                return StormingService.ButtonResult.done("→ 主持人決定流程圖先不畫");
+                kit.decide(s, "FLOW_SKIP", List.of(), c.name, null, actor);
+                return ButtonResult.done("→ 主持人決定流程圖先不畫");
             }
             default -> {
-                return StormingService.ButtonResult.reply("這個按鈕已失效。");
+                return ButtonResult.reply("這個按鈕已失效。");
             }
         }
     }
@@ -111,7 +107,7 @@ public class StormFlowService {
     private String draw(Session s, FlowChart c, String actor) {
         String token = board.token(s);
         if (token == null) return "主持人還沒有連線 Miro，請先跑 /miro_connect。";
-        BoardSnapshot snap = read(s);
+        BoardSnapshot snap = kit.read(s);
         if (snap == null) return "讀不到白板。";
         FlowCharts.Layout layout = FlowCharts.layout(c);
         FlowChart previous = s.flows.stream().filter(x -> x != c && "DRAWN".equals(x.status)).reduce((a, b) -> b).orElse(null);
@@ -178,7 +174,7 @@ public class StormFlowService {
         long actions = c.nodes.stream().filter(n -> "ACTION".equals(n.kind)).count();
         long diamonds = c.nodes.stream().filter(n -> "DECISION".equals(n.kind)).count();
         long open = c.questions.stream().filter(q -> q.answer == null).count();
-        decide(s, "FLOW_DRAW", List.of(), c.name, actions + " 步、" + diamonds + " 個分岔、" + open + " 條路徑待確認", actor);
+        kit.decide(s, "FLOW_DRAW", List.of(), c.name, actions + " 步、" + diamonds + " 個分岔、" + open + " 條路徑待確認", actor);
         String text = "已把流程圖畫到白板（框「" + FlowCharts.FRAME_PREFIX + c.name + "」）：" + actions + " 個步驟、"
                 + diamonds + " 個分岔、" + c.lanes.size() + " 條橫條。"
                 + (open > 0 ? "還有 " + open + " 條路徑沒人確認，先照草稿畫。" : "")
@@ -200,28 +196,5 @@ public class StormFlowService {
         return s.name;
     }
 
-    private BoardSnapshot read(Session s) {
-        try {
-            return board.read(s);
-        } catch (IllegalStateException e) {
-            msg.post(s, e.getMessage());
-        } catch (MiroClient.MiroApiException e) {
-            msg.post(s, "讀不到 Miro 白板：" + e.toUserMessage());
-        }
-        return null;
-    }
 
-    private void decide(Session s, String type, List<String> subjects, String choice, String reason, String by) {
-        Decision d = new Decision();
-        d.id = UUID.randomUUID().toString().substring(0, 8);
-        d.type = type;
-        d.subjects = new ArrayList<>(subjects);
-        d.choice = choice;
-        d.reason = reason;
-        d.byDiscordId = by;
-        d.at = System.currentTimeMillis();
-        s.decisions.add(d);
-        store.save(s);
-        store.log(s.id, by, "decision", Map.of("type", type, "choice", choice == null ? "" : choice));
-    }
 }

@@ -11,8 +11,11 @@ import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -129,6 +132,47 @@ public class StormStore {
 
     public Path dataDir() {
         return dir;
+    }
+
+    /** What /storming reset would move away. */
+    public record Contents(int sessions, int active, int versions, long actionLines, long llmCallLines) {
+    }
+
+    public synchronized Contents contents() {
+        return new Contents(sessions.size(), active().size(), versions.size(), lines("actions.jsonl"), lines("llm-calls.jsonl"));
+    }
+
+    private long lines(String file) {
+        Path f = dir.resolve(file);
+        if (!Files.exists(f)) return 0;
+        try (var s = Files.lines(f, StandardCharsets.UTF_8)) {
+            return s.count();
+        } catch (IOException | UncheckedIOException e) {
+            return 0;
+        }
+    }
+
+    /** Everything /storming reset moves: sessions, locked versions and both logs. Miro tokens are stored elsewhere. */
+    static final List<String> CLEARED = List.of("sessions", "versions", "actions.jsonl", "llm-calls.jsonl");
+
+    /**
+     * /storming reset: moves every session, locked version and log into cleared/<date-time>/ and starts empty.
+     * Nothing is deleted; to get it back, stop the bot and move the files back. Returns the folder they went to.
+     */
+    public synchronized Path clearAll() throws IOException {
+        String stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
+        Path target = dir.resolve("cleared").resolve(stamp);
+        for (int n = 2; Files.exists(target); n++) target = dir.resolve("cleared").resolve(stamp + "-" + n);
+        Files.createDirectories(target);
+        for (String name : CLEARED) {
+            Path from = dir.resolve(name);
+            if (Files.exists(from)) Files.move(from, target.resolve(name));
+        }
+        sessions.clear();
+        versions.clear();
+        Files.createDirectories(dir.resolve("sessions"));
+        Files.createDirectories(dir.resolve("versions"));
+        return target;
     }
 
     public ObjectMapper mapper() {

@@ -1,0 +1,201 @@
+package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
+
+import net.dv8tion.jda.api.interactions.components.buttons.Button;
+import net.dv8tion.jda.api.interactions.components.selections.StringSelectMenu;
+import ntou.soselab.chatops4msa.Service.EventStormingService.discord.StormIds;
+import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.*;
+import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormTemplate;
+import ntou.soselab.chatops4msa.Service.MiroService.MiroClient;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Opening a session and who is in it: the opening card and demo image, joining, roles, and the vote on
+ * novice or familiar mode.
+ */
+class SessionSetup {
+
+    private final StormKit kit;
+    private final MiroClient miro;
+
+    SessionSetup(StormKit kit, MiroClient miro) {
+        this.kit = kit;
+        this.miro = miro;
+    }
+
+    /** The new session with the facilitator in it, continuing from the source version when there is one. */
+    Session create(String guildId, String channelId, String threadId, String userId, String userName, String name,
+                   String boardId, String focus, Stage stage, StormTemplate template, Version source) {
+        Session s = new Session();
+        s.id = StormKit.shortId(8);
+        s.name = name;
+        s.stage = stage;
+        s.template = (template != null && template.stage == stage ? template : StormTemplate.main(stage)).id;
+        s.step = Step.firstOf(stage);
+        s.mode = Mode.NOVICE;
+        s.guildId = guildId;
+        s.channelId = channelId;
+        s.threadId = threadId;
+        s.boardId = boardId;
+        s.focus = focus;
+        s.facilitatorId = userId;
+        s.createdAt = System.currentTimeMillis();
+        s.stepStartedAt = s.createdAt;
+        Participant p = new Participant();
+        p.discordId = userId;
+        p.name = userName;
+        p.role = Role.FACILITATOR;
+        p.consented = true;
+        s.participants.put(userId, p);
+        if (source != null) {
+            s.sourceVersionId = source.id;
+            if (s.focus == null || s.focus.isBlank()) s.focus = source.focus;
+        }
+        kit.store.save(s);
+        kit.store.log(s.id, userId, "storm_start", Map.of("stage", stage.name(), "template", s.template,
+                "source", s.sourceVersionId == null ? "" : s.sourceVersionId));
+        return s;
+    }
+
+    void postOpening(Session s, Version source) {
+        kit.msg.post(s, StormOpening.card(s));
+        postDemo(s, StormTemplate.of(s));
+        kit.msg.post(s, "這場要用新手模式還是熟悉模式？\n"
+                        + "- 新手模式：每一類問題都逐張問，並附上為什麼。\n"
+                        + "- 熟悉模式：只逐張問重複、超出範圍、意思不明，其他類型只提醒一句。\n"
+                        + "多數決，平手由主持人決定。主持人可以按［結束投票］直接定案，不用等所有人投完。",
+                List.of(Button.primary(StormIds.button(s, "mode", "NOVICE"), "新手模式"),
+                        Button.secondary(StormIds.button(s, "mode", "FAMILIAR"), "熟悉模式"),
+                        Button.success(StormIds.button(s, "modeend"), "結束投票")));
+        if (source != null) {
+            StringBuilder sb = new StringBuilder("上一場是「" + source.id + "」。");
+            List<OpenItem> open = source.openItems.stream().filter(o -> !"DONE".equals(o.status)).toList();
+            if (open.isEmpty() && source.deferredQuestions.isEmpty()) sb.append("沒有未完成的事項。");
+            for (OpenItem o : open)
+                sb.append("\n- ").append(o.text).append(o.ownerId == null ? "" : "（<@" + o.ownerId + ">）")
+                        .append("RISK_ACCEPTED".equals(o.status) ? "（已接受風險）" : "");
+            for (String q : source.deferredQuestions) sb.append("\n- 待查：").append(q);
+            kit.msg.post(s, sb.toString());
+        }
+        if (kit.token(s) == null) kit.msg.post(s, "提醒：主持人還沒有連線 Miro，請先跑 `/miro_connect`，我才讀得到白板。");
+    }
+
+    /** Demo image of the session's board, with a menu of the stage's other boards. */
+    private void postDemo(Session s, StormTemplate t) {
+        List<StormTemplate> all = StormTemplate.of(s.stage);
+        StringSelectMenu menu = null;
+        if (all.size() > 1) {
+            StringSelectMenu.Builder b = StringSelectMenu.create(StormIds.menu(StormIds.DEMO_MENU, s)).setPlaceholder("看其他白板的例子");
+            for (StormTemplate x : all) b.addOption(x.label, x.id, StormKit.truncate(x.summary, 100));
+            menu = b.build();
+        }
+        byte[] png = StormOpening.image(t);
+        if (png == null) System.out.println("[Storm] demo image missing: " + t.image());
+        kit.msg.postDemo(s, StormOpening.demoText(t, menu != null), t.id + ".png", png, menu);
+    }
+
+    /** Someone picked a board in the "看其他白板的例子" menu. Kept for the experiment log. */
+    void logDemoView(Session s, String actor, StormTemplate t) {
+        kit.store.log(s.id, actor, "demo_view", Map.of("template", t.id));
+    }
+
+    /** Null when the bot reads this session's board; otherwise the reply for commands that need the board. */
+    static String demoOnly(Session s) {
+        StormTemplate t = StormTemplate.of(s);
+        return t.readsBoard ? null : "這場的白板是「" + t.label + "」，bot 目前只提供範例，不讀這種白板。";
+    }
+
+    // ---------------- people ----------------
+
+    /** Board members for the /storming join picker: [miroUserId, name]. */
+    List<String[]> boardMembers(Session s) {
+        String token = kit.token(s);
+        List<String[]> out = new ArrayList<>();
+        if (token == null) return out;
+        JSONArray members = miro.listBoardMembers(token, s.boardId);
+        if (members != null) for (int i = 0; i < members.length() && out.size() < 25; i++) {
+            JSONObject m = members.getJSONObject(i);
+            out.add(new String[]{m.optString("id"), m.optString("name", m.optString("id"))});
+        }
+        return out;
+    }
+
+    String join(Session s, String userId, String userName, String miroUserId, String miroName) {
+        Participant p = s.participants.getOrDefault(userId, new Participant());
+        p.discordId = userId;
+        p.name = userName;
+        p.miroUserId = miroUserId;
+        p.miroName = miroName;
+        p.consented = true;
+        s.participants.put(userId, p);
+        kit.store.save(s);
+        kit.store.log(s.id, userId, "storm_join", Map.of("miroUser", miroUserId == null ? "" : miroUserId));
+        return "已加入「" + s.name + "」" + (miroName == null ? "" : "，Miro 帳號：" + miroName) + "。你在這場的發言與決定會被記錄。";
+    }
+
+    String role(Session s, String actor, String targetId, String targetName, Role role) {
+        if (!s.isFacilitator(actor)) return "只有主持人可以指定角色。";
+        Participant p = s.participants.getOrDefault(targetId, new Participant());
+        p.discordId = targetId;
+        p.name = targetName;
+        p.role = role;
+        s.participants.put(targetId, p);
+        kit.store.save(s);
+        kit.store.log(s.id, actor, "storm_role", Map.of("target", targetId, "role", role.name()));
+        return "已把 " + targetName + " 設為 " + StormKit.roleLabel(role) + "。";
+    }
+
+    // ---------------- novice or familiar mode ----------------
+
+    /** [新手模式] / [熟悉模式]: one vote each, pressing again changes it. */
+    ButtonResult onModeVote(Session s, String actor, Press b) {
+        if (modeDecided(s)) return ButtonResult.reply("投票已經結束，這場用" + StormKit.modeLabel(s.mode) + "模式。");
+        String mode = b.arg(0);
+        if (!"NOVICE".equals(mode) && !"FAMILIAR".equals(mode)) return ButtonResult.reply("這個按鈕已失效。");
+        s.modeVotes.put(actor, mode);
+        kit.store.save(s);
+        kit.store.log(s.id, actor, "mode_vote", Map.of("mode", mode));
+        long novice = s.modeVotes.values().stream().filter("NOVICE"::equals).count();
+        return ButtonResult.reply("已記下（目前新手 " + novice + " 票、熟悉 " + (s.modeVotes.size() - novice) + " 票）。");
+    }
+
+    /** [結束投票]: the facilitator settles the mode without waiting for everyone. */
+    ButtonResult onEndModeVote(Session s, String actor) {
+        if (!s.isFacilitator(actor)) return ButtonResult.reply("由主持人結束投票。");
+        if (modeDecided(s))
+            return ButtonResult.reply("模式已經決定了（" + StormKit.modeLabel(s.mode) + "）。要改的話可以 /storming undo。");
+        String err = finalizeMode(s, actor);
+        if (err != null) return ButtonResult.reply(err);
+        return ButtonResult.done("→ 投票結束：這場用" + StormKit.modeLabel(s.mode) + "模式");
+    }
+
+    static boolean modeDecided(Session s) {
+        return s.decisions.stream().anyMatch(d -> "MODE".equals(d.type));
+    }
+
+    /** Majority, the facilitator's vote breaks a tie. Null when settled, else why not. */
+    String finalizeMode(Session s, String actor) {
+        long novice = s.modeVotes.values().stream().filter("NOVICE"::equals).count();
+        long familiar = s.modeVotes.values().stream().filter("FAMILIAR"::equals).count();
+        Mode mode;
+        if (novice > familiar) mode = Mode.NOVICE;
+        else if (familiar > novice) mode = Mode.FAMILIAR;
+        else if (s.modeVotes.containsKey(s.facilitatorId)) mode = Mode.valueOf(s.modeVotes.get(s.facilitatorId));
+        else return "模式還沒決定（平手或沒人投票），請主持人先按一下模式按鈕。";
+        s.mode = mode;
+        kit.decide(s, "MODE", List.of(), mode.name(), "新手 " + novice + " 票、熟悉 " + familiar + " 票", actor);
+        kit.msg.post(s, "這場用" + StormKit.modeLabel(mode) + "模式。");
+        // the color card is about the event walls; Example Mapping and the canvases use colors differently
+        if (mode == Mode.NOVICE && StormTemplate.of(s).readsBoard) {
+            kit.msg.post(s, "新手規則卡：\n"
+                    + "- 事件寫成「已經發生的事」，例如「職缺已建立」，而不是「建立職缺」。\n"
+                    + "- 顏色：橙＝事件、藍＝Command、黃＝Actor、淺黃大張＝外部系統、粉紅＝Hot Spot、紫＝Policy、綠＝Read Model。\n"
+                    + "- 不確定的事就貼粉紅色 Hot Spot，不用急著解決。");
+        }
+        return null;
+    }
+}

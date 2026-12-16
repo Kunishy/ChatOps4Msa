@@ -3,6 +3,7 @@ package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
 import net.dv8tion.jda.api.interactions.components.ActionRow;
 import net.dv8tion.jda.api.interactions.components.buttons.Button;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader;
+import ntou.soselab.chatops4msa.Service.EventStormingService.discord.StormIds;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader.BoardSnapshot;
 import ntou.soselab.chatops4msa.Service.EventStormingService.llm.TimelinePlan;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.*;
@@ -844,12 +845,12 @@ public final class FlowCharts {
             if (q.answer != null) continue;
             List<Button> bs = new ArrayList<>();
             for (int k = 0; k < q.options.size() && k < 4; k++)
-                bs.add(Button.secondary(StormingService.id(s, "fl", c.id, "q", String.valueOf(i), String.valueOf(k)),
-                        (i + 1) + ". " + StormingService.truncate(optionText(c, q, q.options.get(k)), 70)));
+                bs.add(Button.secondary(StormIds.button(s, "fl", c.id, "q", String.valueOf(i), String.valueOf(k)),
+                        (i + 1) + ". " + StormKit.truncate(optionText(c, q, q.options.get(k)), 70)));
             rows.add(ActionRow.of(bs));
         }
-        rows.add(ActionRow.of(Button.primary(StormingService.id(s, "fl", c.id, "apply"), "畫到白板"),
-                Button.secondary(StormingService.id(s, "fl", c.id, "skip"), "先不畫")));
+        rows.add(ActionRow.of(Button.primary(StormIds.button(s, "fl", c.id, "apply"), "畫到白板"),
+                Button.secondary(StormIds.button(s, "fl", c.id, "skip"), "先不畫")));
         return rows;
     }
 

@@ -1,5 +1,7 @@
 package ntou.soselab.chatops4msa.Service.EventStormingService.discord;
 
+import net.dv8tion.jda.api.Permission;
+import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.entities.channel.ChannelType;
@@ -22,6 +24,9 @@ import net.dv8tion.jda.api.interactions.modals.Modal;
 import net.dv8tion.jda.api.interactions.modals.ModalMapping;
 import net.dv8tion.jda.api.requests.restaction.interactions.ReplyCallbackAction;
 import net.dv8tion.jda.api.utils.FileUpload;
+import ntou.soselab.chatops4msa.Service.EventStormingService.flow.ButtonResult;
+import ntou.soselab.chatops4msa.Service.EventStormingService.flow.Press;
+import ntou.soselab.chatops4msa.Service.EventStormingService.flow.StormKit;
 import ntou.soselab.chatops4msa.Service.EventStormingService.flow.StormOpening;
 import ntou.soselab.chatops4msa.Service.EventStormingService.flow.StormingService;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Role;
@@ -33,21 +38,30 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Supplier;
 
 /**
- * Discord side of EventStorming: slash commands, buttons ("st:..."), modals ("stm:...") and the
- * /storming join picker ("stj:..."). Work that may call Miro or the LLM runs on a small worker pool so
- * the JDA event thread is never blocked; the interaction is acknowledged first.
+ * Discord side of EventStorming: the /storming commands, and the buttons, menus and forms the bot posts (ids in
+ * {@link StormIds}). Work that may call Miro or the LLM runs on a small worker pool so the JDA event thread is
+ * never blocked; the interaction is acknowledged first. Other bot commands inside a storming thread are turned
+ * away by {@link StormThreadGuard}.
  */
 @Service
 public class StormCommandListener extends ListenerAdapter {
 
     private final StormingService storm;
     private final ExecutorService workers = Executors.newFixedThreadPool(4);
+    /** /storming reset waiting for its confirm button: nonce → {Discord id, asked at}. */
+    private final Map<String, String[]> pendingResets = new ConcurrentHashMap<>();
+    private static final long RESET_CONFIRM_MS = 5 * 60_000L;
+    /** Every session's thread is named storming-{name}, like the command. */
+    static final String THREAD_PREFIX = "storming-";
 
     /** Everything goes through StormingService so every state change gets an undo record. */
     public StormCommandListener(@Lazy StormingService storm) {
@@ -64,6 +78,10 @@ public class StormCommandListener extends ListenerAdapter {
 
         if (full.equals("storming start") || full.equals("storming design start")) {
             startSession(event, full.equals("storming design start"));
+            return;
+        }
+        if (full.equals("storming reset")) {
+            askReset(event);
             return;
         }
 
@@ -89,8 +107,8 @@ public class StormCommandListener extends ListenerAdapter {
                                 + "\n（讀不到白板成員，所以沒有對應 Miro 帳號；主持人要先 /miro_connect。）").queue();
                         return;
                     }
-                    StringSelectMenu.Builder menu = StringSelectMenu.create("stj:" + s.id).setPlaceholder("你在 Miro 上是哪一位？");
-                    for (String[] m : members) menu.addOption(StormingService_truncate(m[1]), m[0]);
+                    StringSelectMenu.Builder menu = StringSelectMenu.create(StormIds.menu(StormIds.JOIN_MENU, s)).setPlaceholder("你在 Miro 上是哪一位？");
+                    for (String[] m : members) menu.addOption(StormKit.truncate(m[1], 100), m[0]);
                     event.getHook().sendMessage("選了就表示你加入這一場，並同意這場的發言與決定被記錄。")
                             .addActionRow(menu.build()).queue();
                 });
@@ -147,7 +165,7 @@ public class StormCommandListener extends ListenerAdapter {
         event.deferReply().queue();
         workers.submit(() -> {
             try {
-                ThreadChannel thread = event.getChannel().asTextChannel().createThreadChannel("storm-" + name).complete();
+                ThreadChannel thread = event.getChannel().asTextChannel().createThreadChannel(THREAD_PREFIX + name).complete();
                 Session s = storm.start(event.getGuild() == null ? null : event.getGuild().getId(), event.getChannel().getId(),
                         thread.getId(), event.getUser().getId(), event.getUser().getName(), name, board, focus, stage, template, source);
                 event.getHook().sendMessage("已開始「" + s.name + "」（" + StormOpening.stageLabel(stage) + "・" + template.label + "）："
@@ -163,14 +181,19 @@ public class StormCommandListener extends ListenerAdapter {
     @Override
     public void onButtonInteraction(ButtonInteractionEvent event) {
         String id = event.getComponentId();
-        if (!id.startsWith("st:")) return;
+        if (id.startsWith(StormIds.RESET + ":")) {
+            onResetButton(event, id.split(":"));
+            return;
+        }
+        if (!id.startsWith(StormIds.BUTTON + ":")) return;
         String[] parts = id.split(":");
+        Press b = Press.of(parts);
         // a private message is not in the thread: find the session by id, and only answers to a sticky question
-        // are sent privately (StormingService checks that the presser is the author it was sent to)
+        // are sent privately (StickyQuestions checks that the presser is the author it was sent to)
         Optional<Session> found = event.getChannelType() == ChannelType.PRIVATE
-                ? (parts.length > 4 && "p".equals(parts[2]) ? storm.activeById(parts[1]) : Optional.empty())
+                ? (b.is("p") && b.args().size() > 1 ? storm.activeById(b.sessionId()) : Optional.empty())
                 : storm.byThread(event.getChannel().getId());
-        if (found.isEmpty() || !found.get().id.equals(parts[1])) {
+        if (found.isEmpty() || !found.get().id.equals(b.sessionId())) {
             event.reply("這個按鈕已失效。").setEphemeral(true).queue();
             return;
         }
@@ -179,51 +202,85 @@ public class StormCommandListener extends ListenerAdapter {
         String name = event.getUser().getName();
 
         // a modal must be the first response, so these two open it right away
-        if (parts.length > 4 && "grp".equals(parts[2]) && ("modify".equals(parts[4]) || "reject".equals(parts[4]))) {
+        if (b.is("grp") && ("modify".equals(b.arg(1)) || "reject".equals(b.arg(1)))) {
             if (!s.isFacilitator(actor)) {
                 event.reply("分群由主持人決定。").setEphemeral(true).queue();
                 return;
             }
-            TextInput reason = TextInput.create("reason", "modify".equals(parts[4]) ? "怎麼修改？" : "為什麼拒絕？", TextInputStyle.PARAGRAPH)
+            boolean modify = "modify".equals(b.arg(1));
+            TextInput reason = TextInput.create("reason", modify ? "怎麼修改？" : "為什麼拒絕？", TextInputStyle.PARAGRAPH)
                     .setRequired(true).setMaxLength(500).build();
-            event.replyModal(Modal.create("stm:" + s.id + ":grp:" + parts[3] + ":" + parts[4],
-                    "modify".equals(parts[4]) ? "修改這一群" : "拒絕這一群").addComponents(ActionRow.of(reason)).build()).queue();
+            event.replyModal(Modal.create(StormIds.modal(s, "grp", b.arg(0), b.arg(1)),
+                    modify ? "修改這一群" : "拒絕這一群").addComponents(ActionRow.of(reason)).build()).queue();
             return;
         }
 
-        if (parts.length > 3 && "bf".equals(parts[2]) && "write".equals(parts[3])) {
+        if (b.is("bf") && "write".equals(b.arg(0))) {
             if (!s.isFacilitator(actor)) {
                 event.reply("主軸由主持人寫。").setEphemeral(true).queue();
                 return;
             }
             TextInput focus = TextInput.create("reason", "一句話寫這場要拉近的範圍", TextInputStyle.SHORT)
                     .setRequired(true).setMaxLength(200).build();
-            event.replyModal(Modal.create("stm:" + s.id + ":bf:write", "這場的主軸").addComponents(ActionRow.of(focus)).build()).queue();
+            event.replyModal(Modal.create(StormIds.modal(s, "bf", "write"), "這場的主軸").addComponents(ActionRow.of(focus)).build()).queue();
             return;
         }
 
         event.deferReply(true).queue();
         Message message = event.getMessage();
         workers.submit(() -> {
-            StormingService.ButtonResult r;
+            ButtonResult r;
             try {
                 r = storm.onButton(s, actor, name, parts);
             } catch (Exception e) {
                 event.getHook().sendMessage("處理失敗：" + e.getMessage()).queue();
                 return;
             }
-            if (r.append() != null) {
-                String prefix = parts.length > 3 && "p".equals(parts[2]) ? "st:" + s.id + ":p:" + parts[3] + ":"
-                        // a timeline question: only that question's two buttons go away
-                        : parts.length > 5 && "tl".equals(parts[2]) && "q".equals(parts[4]) ? "st:" + s.id + ":tl:" + parts[3] + ":q:" + parts[5] + ":"
-                        // a flow path question: only that question's buttons go away
-                        : parts.length > 5 && "fl".equals(parts[2]) && "q".equals(parts[4]) ? "st:" + s.id + ":fl:" + parts[3] + ":q:" + parts[5] + ":"
-                        // a canvas rule: only that rule's two buttons go away; a level keeps every button
-                        : parts.length > 5 && "cv".equals(parts[2]) && "r".equals(parts[4]) ? "st:" + s.id + ":cv:" + parts[3] + ":r:" + parts[5] + ":"
-                        : null;
-                editMessage(message, r.append(), r.clearButtons(), prefix);
-            }
+            // an answer to one question of several: only that question's buttons go away
+            if (r.append() != null) editMessage(message, r.append(), r.clearButtons(), b.questionPrefix());
             event.getHook().sendMessage(r.ephemeral() == null ? "已記錄。" : r.ephemeral()).queue();
+        });
+    }
+
+    // ---------------- /storming reset ----------------
+
+    /** Clears every session for everyone, so only server admins may, and only after a confirm button. */
+    private void askReset(SlashCommandInteractionEvent event) {
+        Member m = event.getMember();
+        if (m == null || !(m.hasPermission(Permission.ADMINISTRATOR) || m.hasPermission(Permission.MANAGE_SERVER))) {
+            event.reply("只有伺服器管理員（有「管理伺服器」權限的人）可以清除紀錄。").setEphemeral(true).queue();
+            return;
+        }
+        String nonce = UUID.randomUUID().toString().substring(0, 8);
+        pendingResets.put(nonce, new String[]{event.getUser().getId(), String.valueOf(System.currentTimeMillis())});
+        event.reply(storm.resetSummary()).setEphemeral(true)
+                .addActionRow(Button.danger(StormIds.RESET + ":yes:" + nonce, "確定清除"), Button.secondary(StormIds.RESET + ":no:" + nonce, "取消")).queue();
+    }
+
+    private void onResetButton(ButtonInteractionEvent event, String[] parts) {
+        String[] pending = parts.length > 2 ? pendingResets.remove(parts[2]) : null;
+        if (pending == null || !pending[0].equals(event.getUser().getId())) {
+            event.editMessage("這個按鈕已失效，沒有清除任何東西。").setComponents().queue();
+            return;
+        }
+        if (System.currentTimeMillis() - Long.parseLong(pending[1]) > RESET_CONFIRM_MS) {
+            event.editMessage("超過 5 分鐘了，沒有清除任何東西。要清除請重新 /storming reset。").setComponents().queue();
+            return;
+        }
+        if (!"yes".equals(parts[1])) {
+            event.editMessage("已取消，沒有清除任何東西。").setComponents().queue();
+            return;
+        }
+        String actor = event.getUser().getId();
+        event.editMessage("清除中…").setComponents().queue();
+        workers.submit(() -> {
+            String result;
+            try {
+                result = storm.resetAll(actor);
+            } catch (Exception e) {
+                result = "清除失敗：" + e.getMessage();
+            }
+            event.getHook().editOriginal(result).queue();
         });
     }
 
@@ -232,24 +289,23 @@ public class StormCommandListener extends ListenerAdapter {
     @Override
     public void onModalInteraction(ModalInteractionEvent event) {
         String id = event.getModalId();
-        if (!id.startsWith("stm:")) return;
-        String[] modalParts = id.split(":");
+        if (!id.startsWith(StormIds.MODAL + ":")) return;
+        String[] parts = id.split(":");
+        Press b = Press.of(parts);
         Optional<Session> found = storm.byThread(event.getChannel().getId());
-        if (found.isEmpty() || !found.get().id.equals(modalParts[1])) {
+        if (found.isEmpty() || !found.get().id.equals(b.sessionId())) {
             event.reply("這個表單已失效。").setEphemeral(true).queue();
             return;
         }
         ModalMapping reason = event.getValue("reason");
         String text = reason == null ? "" : reason.getAsString();
-        String[] parts = modalParts.clone();
-        parts[0] = "st";
         event.deferReply(true).queue();
         Message message = event.getMessage();
         workers.submit(() -> {
             String r = storm.onModal(found.get(), event.getUser().getId(), event.getUser().getName(), parts, text);
             // the 主軸 form keeps the segment menu: a segment can still be picked to bring its stickies over
-            if (message != null && "bf".equals(parts[2])) editMessage(message, "→ " + event.getUser().getName() + " 自己寫了主軸", false, null);
-            else if (message != null) editMessage(message, "→ " + event.getUser().getName() + "：" + ("modify".equals(parts[4]) ? "修改" : "拒絕"), true, null);
+            if (b.is("bf")) editMessage(message, "→ " + event.getUser().getName() + " 自己寫了主軸", false, null);
+            else editMessage(message, "→ " + event.getUser().getName() + "：" + ("modify".equals(b.arg(1)) ? "修改" : "拒絕"), true, null);
             event.getHook().sendMessage(r).queue();
         });
     }
@@ -274,19 +330,19 @@ public class StormCommandListener extends ListenerAdapter {
     @Override
     public void onStringSelectInteraction(StringSelectInteractionEvent event) {
         String id = event.getComponentId();
-        if (id.startsWith("std:")) {
-            showDemo(event, id.substring(4));
+        if (id.startsWith(StormIds.DEMO_MENU + ":")) {
+            showDemo(event, Press.of(id).sessionId());
             return;
         }
-        if (id.startsWith("sts:")) {
-            pickSegment(event, id.substring(4));
+        if (id.startsWith(StormIds.SEGMENT_MENU + ":")) {
+            pickSegment(event, Press.of(id).sessionId());
             return;
         }
-        if (id.startsWith("stt:")) {
+        if (id.startsWith(StormIds.TIMELINE_MENU + ":")) {
             timelineMenu(event, id.split(":"));
             return;
         }
-        if (!id.startsWith("stj:")) return;
+        if (!id.startsWith(StormIds.JOIN_MENU + ":")) return;
         Optional<Session> found = storm.byThread(event.getChannel().getId());
         if (found.isEmpty() || event.getSelectedOptions().isEmpty()) {
             event.reply("這個選單已失效。").setEphemeral(true).queue();
@@ -411,7 +467,4 @@ public class StormCommandListener extends ListenerAdapter {
         return m == null ? null : m.getAsString().trim();
     }
 
-    private static String StormingService_truncate(String text) {
-        return text.length() <= 100 ? text : text.substring(0, 99) + "…";
-    }
 }

@@ -3,6 +3,7 @@ package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
 import net.dv8tion.jda.api.interactions.components.buttons.Button;
 import net.dv8tion.jda.api.utils.FileUpload;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader;
+import ntou.soselab.chatops4msa.Service.EventStormingService.discord.StormIds;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader.BoardSnapshot;
 import ntou.soselab.chatops4msa.Service.EventStormingService.check.StormRules;
 import ntou.soselab.chatops4msa.Service.EventStormingService.llm.StormLlm;
@@ -27,6 +28,7 @@ public class StormDesignService {
     private final StormLlm llm;
     private final StormMessenger msg;
     private final MiroEditor editor;
+    private final StormKit kit;
 
     public StormDesignService(StormStore store, BoardReader board, StormLlm llm, StormMessenger msg, MiroEditor editor) {
         this.store = store;
@@ -34,12 +36,13 @@ public class StormDesignService {
         this.llm = llm;
         this.msg = msg;
         this.editor = editor;
+        this.kit = new StormKit(store, board, msg);
     }
 
     /** /storming agg propose, or entering the Aggregate step. actor == null means the bot started it. */
     public String propose(Session s, String actor) {
         if (actor == null && !SpeechGate.allow(s, SpeechGate.Kind.GROUP_PROPOSAL)) return "";
-        BoardSnapshot snap = read(s);
+        BoardSnapshot snap = kit.read(s);
         if (snap == null) return "讀不到白板。";
         List<Sticky> events = snap.ofType(StickyType.EVENT);
         if (events.isEmpty()) return "白板上沒有事件。";
@@ -65,45 +68,45 @@ public class StormDesignService {
             s.groups.add(g);
             String members = String.join("、", g.stickyIds.stream().map(id -> byId.containsKey(id) ? byId.get(id).text : id).toList());
             msg.post(s, "候選「" + g.name + "」：" + members + "\n理由：" + g.reason,
-                    List.of(Button.success(StormingService.id(s, "grp", g.id, "accept"), "接受"),
-                            Button.primary(StormingService.id(s, "grp", g.id, "modify"), "修改"),
-                            Button.danger(StormingService.id(s, "grp", g.id, "reject"), "拒絕")));
+                    List.of(Button.success(StormIds.button(s, "grp", g.id, "accept"), "接受"),
+                            Button.primary(StormIds.button(s, "grp", g.id, "modify"), "修改"),
+                            Button.danger(StormIds.button(s, "grp", g.id, "reject"), "拒絕")));
             store.log(s.id, "bot", "group_proposal", Map.of("group", g.id, "size", g.stickyIds.size()));
         }
         store.save(s);
         return "已提出 " + proposals.size() + " 個分群，請主持人逐群決定。";
     }
 
-    public StormingService.ButtonResult onGroupButton(Session s, String actor, String actorName, String[] parts) {
-        if (!s.isFacilitator(actor)) return StormingService.ButtonResult.reply("分群由主持人決定。");
-        Group g = s.groups.stream().filter(x -> x.id.equals(parts[3])).findFirst().orElse(null);
-        if (g == null || !"PROPOSED".equals(g.status)) return StormingService.ButtonResult.reply("這一群已經決定過了。");
-        String choice = parts[4];
+    public ButtonResult onGroupButton(Session s, String actor, String actorName, Press b) {
+        if (!s.isFacilitator(actor)) return ButtonResult.reply("分群由主持人決定。");
+        Group g = s.groups.stream().filter(x -> x.id.equals(b.arg(0))).findFirst().orElse(null);
+        if (g == null || !"PROPOSED".equals(g.status)) return ButtonResult.reply("這一群已經決定過了。");
+        String choice = b.arg(1);
         if ("accept".equals(choice)) {
             g.status = "ACCEPTED";
-            decide(s, "GROUP_ACCEPT", g.stickyIds, g.name, null, actor);
+            kit.decide(s, "GROUP_ACCEPT", g.stickyIds, g.name, null, actor);
             afterAllDecided(s);
-            return StormingService.ButtonResult.done("→ " + actorName + " 接受");
+            return ButtonResult.done("→ " + actorName + " 接受");
         }
-        // modify and reject ask for a reason first
-        return new StormingService.ButtonResult(null, null, false, "grp:" + g.id + ":" + choice);
+        // modify and reject open a form for the reason first (StormCommandListener), so this is not reached
+        return ButtonResult.reply("修改或拒絕要先在表單寫理由。");
     }
 
-    public String onGroupModal(Session s, String actor, String actorName, String[] parts, String reason) {
+    public String onGroupModal(Session s, String actor, String actorName, Press b, String reason) {
         if (!s.isFacilitator(actor)) return "分群由主持人決定。";
-        Group g = s.groups.stream().filter(x -> x.id.equals(parts[3])).findFirst().orElse(null);
+        Group g = s.groups.stream().filter(x -> x.id.equals(b.arg(0))).findFirst().orElse(null);
         if (g == null || !"PROPOSED".equals(g.status)) return "這一群已經決定過了。";
-        if ("modify".equals(parts[4])) {
+        if ("modify".equals(b.arg(1))) {
             g.status = "MODIFIED";
-            decide(s, "GROUP_MODIFY", g.stickyIds, g.name, reason, actor);
+            kit.decide(s, "GROUP_MODIFY", g.stickyIds, g.name, reason, actor);
             msg.post(s, "已記錄：「" + g.name + "」由 " + actorName + " 修改（理由：" + reason + "）。請直接在白板上調整。");
             afterAllDecided(s);
             return "已記錄修改。";
         }
         g.status = "REJECTED";
-        decide(s, "GROUP_REJECT", g.stickyIds, g.name, reason, actor);
+        kit.decide(s, "GROUP_REJECT", g.stickyIds, g.name, reason, actor);
         msg.post(s, "已記錄：「" + g.name + "」被拒絕（理由：" + reason + "），我依理由重新分一次這幾張。");
-        BoardSnapshot snap = read(s);
+        BoardSnapshot snap = kit.read(s);
         if (snap != null) {
             List<Sticky> again = snap.stickies().stream().filter(x -> g.stickyIds.contains(x.id)).toList();
             if (!again.isEmpty()) postProposals(s, again, snap);
@@ -114,7 +117,7 @@ public class StormDesignService {
     /** Fixed rules, checked by code once every group is decided. */
     private void afterAllDecided(Session s) {
         if (s.groups.stream().anyMatch(g -> "PROPOSED".equals(g.status))) return;
-        BoardSnapshot snap = read(s);
+        BoardSnapshot snap = kit.read(s);
         if (snap == null) return;
         Set<String> assigned = new HashSet<>();
         List<String> tooBig = new ArrayList<>();
@@ -141,7 +144,7 @@ public class StormDesignService {
      */
     public String canvas(Session s, String actor, String name) {
         if (actor == null && !SpeechGate.allow(s, SpeechGate.Kind.CANVAS_PROPOSAL)) return "";
-        if (actor != null && (s.roleOf(actor) == null || s.roleOf(actor) == Role.OBSERVER)) return "請先 /storming join 再起草畫布。";
+        if (actor != null && !StormKit.takesPart(s, actor)) return "請先 /storming join 再起草畫布。";
         boolean one = name != null && !name.isBlank();
         List<Group> targets = s.groups.stream().filter(AggregateCanvases::accepted)
                 .filter(g -> !one || g.name.equals(name.trim())).toList();
@@ -150,7 +153,7 @@ public class StormDesignService {
             if (actor == null) msg.post(s, r);
             return r;
         }
-        BoardSnapshot snap = read(s);
+        BoardSnapshot snap = kit.read(s);
         if (snap == null) return "讀不到白板。";
         msg.post(s, "我先替 " + targets.size() + " 個 Aggregate 起草設計畫布（Aggregate Design Canvas），一個大約十幾秒。"
                 + (s.mode == Mode.NOVICE ? "\n（每個 Aggregate 一張規格表。「一定要守的規則」是處理指令當下就要成立、不成立就拒絕的；"
@@ -189,46 +192,46 @@ public class StormDesignService {
         return made == 0 ? "沒有起草任何畫布。" : "已起草 " + made + " 張設計畫布：規則請參加的人按「是／不是」，主持人決定要不要畫到白板。";
     }
 
-    public StormingService.ButtonResult onCanvasButton(Session s, String actor, String actorName, String[] parts) {
-        AggregateCanvas c = parts.length > 4 ? s.canvases.stream().filter(x -> x.id.equals(parts[3])).findFirst().orElse(null) : null;
-        if (c == null || !"PROPOSED".equals(c.status)) return StormingService.ButtonResult.reply("這張畫布已經處理過了（或有更新的版本）。");
-        switch (parts[4]) {
+    public ButtonResult onCanvasButton(Session s, String actor, String actorName, Press b) {
+        AggregateCanvas c = b.args().size() > 1 ? s.canvases.stream().filter(x -> x.id.equals(b.arg(0))).findFirst().orElse(null) : null;
+        if (c == null || !"PROPOSED".equals(c.status)) return ButtonResult.reply("這張畫布已經處理過了（或有更新的版本）。");
+        switch (b.arg(1)) {
             case "r" -> {
-                int i = parts.length > 6 ? Integer.parseInt(parts[5]) : -1;
-                if (i < 0 || i >= c.rules.size()) return StormingService.ButtonResult.reply("這個按鈕已失效。");
-                boolean yes = "y".equals(parts[6]);
+                int i = b.args().size() > 3 ? b.intArg(2, -1) : -1;
+                if (i < 0 || i >= c.rules.size()) return ButtonResult.reply("這個按鈕已失效。");
+                boolean yes = "y".equals(b.arg(3));
                 CanvasRule r = c.rules.get(i);
                 r.answer = yes ? "YES" : "NO";
                 r.answeredBy = actor;
-                decide(s, "CANVAS_RULE", r.evidenceIds, "「" + c.name + "」規則「" + r.text + "」：" + (yes ? "是" : "不是"), null, actor);
-                return new StormingService.ButtonResult("已記錄。", "→ " + actorName + "：規則 " + (i + 1) + (yes ? " 是" : " 不是"), false, null);
+                kit.decide(s, "CANVAS_RULE", r.evidenceIds, "「" + c.name + "」規則「" + r.text + "」：" + (yes ? "是" : "不是"), null, actor);
+                return new ButtonResult("已記錄。", "→ " + actorName + "：規則 " + (i + 1) + (yes ? " 是" : " 不是"), false);
             }
             case "t", "z" -> {
-                boolean t = "t".equals(parts[4]);
-                String level = parts.length > 5 ? parts[5] : "";
+                boolean t = "t".equals(b.arg(1));
+                String level = b.arg(2);
                 if (!(t ? List.of("LOW", "MEDIUM", "HIGH") : List.of("SMALL", "MEDIUM", "LARGE")).contains(level))
-                    return StormingService.ButtonResult.reply("這個按鈕已失效。");
+                    return ButtonResult.reply("這個按鈕已失效。");
                 Estimate e = t ? c.throughput : c.size;
                 e.chosen = level;
                 e.chosenBy = actor;
                 String what = (t ? "流量" : "大小") + "選「" + AggregateCanvases.level(level) + "」";
-                decide(s, "CANVAS_LEVEL", List.of(), "「" + c.name + "」" + what, null, actor);
-                return new StormingService.ButtonResult("已記錄。", "→ " + actorName + "：" + what, false, null);
+                kit.decide(s, "CANVAS_LEVEL", List.of(), "「" + c.name + "」" + what, null, actor);
+                return new ButtonResult("已記錄。", "→ " + actorName + "：" + what, false);
             }
             case "apply" -> {
-                if (!s.isFacilitator(actor)) return StormingService.ButtonResult.reply("由主持人決定要不要畫到白板。");
+                if (!s.isFacilitator(actor)) return ButtonResult.reply("由主持人決定要不要畫到白板。");
                 String r = draw(s, c, actor);
                 boolean ok = "DRAWN".equals(c.status);
-                return new StormingService.ButtonResult(r, ok ? "→ 主持人畫到白板了" : null, ok, null);
+                return new ButtonResult(r, ok ? "→ 主持人畫到白板了" : null, ok);
             }
             case "skip" -> {
-                if (!s.isFacilitator(actor)) return StormingService.ButtonResult.reply("由主持人決定要不要畫到白板。");
+                if (!s.isFacilitator(actor)) return ButtonResult.reply("由主持人決定要不要畫到白板。");
                 c.status = "SKIPPED";
-                decide(s, "CANVAS_SKIP", List.of(), c.name, null, actor);
-                return StormingService.ButtonResult.done("→ 主持人決定「" + c.name + "」先不畫");
+                kit.decide(s, "CANVAS_SKIP", List.of(), c.name, null, actor);
+                return ButtonResult.done("→ 主持人決定「" + c.name + "」先不畫");
             }
             default -> {
-                return StormingService.ButtonResult.reply("這個按鈕已失效。");
+                return ButtonResult.reply("這個按鈕已失效。");
             }
         }
     }
@@ -240,7 +243,7 @@ public class StormDesignService {
     private String draw(Session s, AggregateCanvas c, String actor) {
         String token = board.token(s);
         if (token == null) return "主持人還沒有連線 Miro，請先跑 /miro_connect。";
-        BoardSnapshot snap = read(s);
+        BoardSnapshot snap = kit.read(s);
         if (snap == null) return "讀不到白板。";
         AggregateCanvases.Layout layout = AggregateCanvases.layout(c);
         AggregateCanvas previous = s.canvases.stream()
@@ -288,7 +291,7 @@ public class StormDesignService {
         long kept = c.rules.stream().filter(AggregateCanvases::kept).count();
         long dropped = c.rules.stream().filter(r -> "NO".equals(r.answer)).count();
         long pending = c.rules.stream().filter(AggregateCanvases::pending).count();
-        decide(s, "CANVAS_DRAW", List.of(), c.name, "規則保留 " + kept + "、拿掉 " + dropped + "、待確認 " + pending, actor);
+        kit.decide(s, "CANVAS_DRAW", List.of(), c.name, "規則保留 " + kept + "、拿掉 " + dropped + "、待確認 " + pending, actor);
         msg.post(s, "已把「" + c.name + "」的設計畫布畫到白板（框「" + AggregateCanvases.FRAME_PREFIX + c.name + "」）。"
                 + "一定要守的規則：保留 " + kept + " 條" + (dropped > 0 ? "、拿掉 " + dropped + " 條" : "")
                 + (pending > 0 ? "、待確認 " + pending + " 條（畫成「？」）" : "") + "；流量" + AggregateCanvases.level(c.throughput.levelNow())
@@ -302,7 +305,7 @@ public class StormDesignService {
     /** /storming check rules, or entering the rules step. */
     public String checkRules(Session s, boolean botInitiated) {
         if (botInitiated && !SpeechGate.allow(s, SpeechGate.Kind.RULE_REPORT)) return "";
-        BoardSnapshot snap = read(s);
+        BoardSnapshot snap = kit.read(s);
         if (snap == null) return "讀不到白板。";
         Map<String, Sticky> byId = new HashMap<>();
         snap.stickies().forEach(x -> byId.put(x.id, x));
@@ -332,9 +335,9 @@ public class StormDesignService {
         c.name = name;
         c.groupNames = new ArrayList<>(wanted);
         s.contexts.add(c);
-        decide(s, "CONTEXT", List.of(), name, String.join("、", wanted), actor);
+        kit.decide(s, "CONTEXT", List.of(), name, String.join("、", wanted), actor);
 
-        BoardSnapshot snap = read(s);
+        BoardSnapshot snap = kit.read(s);
         if (snap == null) return "已新增 Context「" + name + "」，但讀不到白板，無法檢查跨界。";
         Map<String, Sticky> byId = new HashMap<>();
         snap.stickies().forEach(x -> byId.put(x.id, x));
@@ -363,7 +366,7 @@ public class StormDesignService {
 
     /** /storming export backlog, or entering the export step. All drafts are marked for human review. */
     public String exportBacklog(Session s) {
-        BoardSnapshot snap = read(s);
+        BoardSnapshot snap = kit.read(s);
         if (snap == null) return "讀不到白板。";
         List<Sticky> commands = snap.ofType(StickyType.COMMAND);
         if (commands.isEmpty()) {
@@ -391,28 +394,5 @@ public class StormDesignService {
         return "已匯出 " + stories.size() + " 則草稿。";
     }
 
-    private BoardSnapshot read(Session s) {
-        try {
-            return board.read(s);
-        } catch (IllegalStateException e) {
-            msg.post(s, e.getMessage());
-        } catch (MiroClient.MiroApiException e) {
-            msg.post(s, "讀不到 Miro 白板：" + e.toUserMessage());
-        }
-        return null;
-    }
 
-    private void decide(Session s, String type, List<String> subjects, String choice, String reason, String by) {
-        Decision d = new Decision();
-        d.id = UUID.randomUUID().toString().substring(0, 8);
-        d.type = type;
-        d.subjects = new ArrayList<>(subjects);
-        d.choice = choice;
-        d.reason = reason;
-        d.byDiscordId = by;
-        d.at = System.currentTimeMillis();
-        s.decisions.add(d);
-        store.save(s);
-        store.log(s.id, by, "decision", Map.of("type", type, "choice", choice == null ? "" : choice));
-    }
 }

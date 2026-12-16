@@ -1,0 +1,324 @@
+package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
+
+import net.dv8tion.jda.api.interactions.components.buttons.Button;
+import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader.BoardSnapshot;
+import ntou.soselab.chatops4msa.Service.EventStormingService.check.StormRules;
+import ntou.soselab.chatops4msa.Service.EventStormingService.discord.StormIds;
+import ntou.soselab.chatops4msa.Service.EventStormingService.llm.StormLlm;
+import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.*;
+import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormTemplate;
+
+import java.util.*;
+
+/**
+ * Moving through the steps: [下一步], and what the bot does on entering each step (the checks and questions of
+ * Big Picture and Process Modelling; Software Design and the flow diagram are their own services). Also the
+ * brainstorm polling that offers to end Brainstorming when new stickies slow down.
+ */
+class StepRunner {
+
+    private static final int HOTSPOT_VOTES = 3;
+    private static final int WALL_PART = 8;
+
+    private final StormKit kit;
+    private final StormLlm llm;
+    private final SessionSetup setup;
+    private final StickyQuestions questions;
+    private final TimelineStep timeline;
+    private final StormDesignService design;
+    private final StormFlowService flow;
+
+    StepRunner(StormKit kit, StormLlm llm, SessionSetup setup, StickyQuestions questions, TimelineStep timeline,
+               StormDesignService design, StormFlowService flow) {
+        this.kit = kit;
+        this.llm = llm;
+        this.setup = setup;
+        this.questions = questions;
+        this.timeline = timeline;
+        this.design = design;
+        this.flow = flow;
+    }
+
+    // ---------------- moving on ----------------
+
+    String next(Session s, String actor) {
+        if (!s.isFacilitator(actor)) return "只有主持人可以進入下一步。";
+        if (s.step == Step.CLOSED) return "這場已經結束。";
+        if (!SessionSetup.modeDecided(s)) {
+            String err = setup.finalizeMode(s, actor);
+            if (err != null) return err;
+        }
+        Step next = s.step.next();
+        if (next == null) return "這是最後一步了，請用 /storming close 結束。";
+        s.step = next;
+        s.stepStartedAt = System.currentTimeMillis();
+        kit.store.save(s);
+        kit.store.log(s.id, actor, "storm_next", Map.of("step", next.name()));
+        int number = Step.stepsOf(s.stage).indexOf(next) + 1;
+        kit.msg.post(s, "▶ 第 " + number + " 步：" + next.label);
+        try {
+            enter(s);
+        } catch (Exception e) {
+            kit.msg.post(s, "這一步的檢查沒跑完：" + e.getMessage());
+            System.out.println("[Storm] enterStep failed: " + e);
+        }
+        postNextButton(s);
+        return "已進入「" + next.label + "」。";
+    }
+
+    /**
+     * The facilitator's way forward, posted after each step's own messages: [下一步：…] carries the step it
+     * leads to, so a button left on an older message does nothing once the session has moved on.
+     */
+    void postNextButton(Session s) {
+        Step next = s.step.next();
+        if (next == null) {
+            kit.msg.post(s, "這是最後一步。做完後主持人用 /storming close 結束並鎖定。");
+            return;
+        }
+        kit.msg.post(s, "這一步做完後，主持人按下面的按鈕往下走。",
+                List.of(Button.primary(StormIds.button(s, "next", next.name()), "下一步：" + next.label)));
+    }
+
+    /** st:{session}:next:{step it leads to}. */
+    ButtonResult onNextButton(Session s, String actor, Press b) {
+        if (!s.isFacilitator(actor)) return ButtonResult.reply("只有主持人可以進入下一步。");
+        Step expected = s.step.next();
+        if (s.step == Step.CLOSED || expected == null || !expected.name().equals(b.arg(0)))
+            return new ButtonResult("這個按鈕已經過期，現在在「" + s.step.label + "」。", null, true);
+        String r = next(s, actor);
+        return r.startsWith("已進入") ? ButtonResult.done("→ 主持人進入「" + expected.label + "」") : ButtonResult.reply(r);
+    }
+
+    /** st:{session}:end:yes|wait, the offer to end Brainstorming. */
+    ButtonResult onEndBrainstorm(Session s, String actor, String actorName, Press b) {
+        if ("wait".equals(b.arg(0))) {
+            kit.store.log(s.id, actor, "brainstorm_wait", Map.of());
+            return ButtonResult.done("→ " + actorName + "：再等等");
+        }
+        if (!s.isFacilitator(actor)) return ButtonResult.reply("由主持人決定是否結束。");
+        kit.decide(s, "END_BRAINSTORM", List.of(), "結束", null, actor);
+        return new ButtonResult(next(s, actor), "→ 主持人結束了 Brainstorming", true);
+    }
+
+    private void enter(Session s) {
+        StormTemplate tpl = StormTemplate.of(s);
+        if (!tpl.readsBoard) {
+            kit.msg.post(s, "（這場的白板是「" + tpl.label + "」，bot 只提供範例、不讀白板，所以這一步我不提問。）");
+            return;
+        }
+        switch (s.step) {
+            case BP_BRAINSTORM, PM_EVENTS -> {
+                markBaseline(s);
+                kit.msg.post(s, "開始各自發想。這段時間我只記錄、不說話；新增明顯變慢時我會問要不要結束。");
+            }
+            case BP_GAPS, PM_EXCEPTIONS -> gaps(s);
+            case BP_CLEANUP -> questions.cleanup(s);
+            case BP_TIMELINE -> {
+                kit.msg.post(s, "我先把事件切段、排好順序，大約需要半分鐘。切好後由主持人決定怎麼切、要不要套用。");
+                String r = timeline.propose(s);
+                if (!r.startsWith("已提出")) kit.msg.post(s, r);
+            }
+            case BP_PEOPLE -> people(s);
+            case BP_HOTSPOTS -> hotspots(s);
+            case BP_VOTING -> voting(s);
+            case PM_TRIGGERS -> triggers(s);
+            case PM_CONFIRM -> confirm(s);
+            case PM_FLOW -> flow.draft(s, null);
+            case SD_AGGREGATES -> design.propose(s, null);
+            case SD_RULES -> design.checkRules(s, true);
+            case SD_CANVAS -> design.canvas(s, null, null);
+            case SD_CONTEXTS -> kit.msg.post(s, "請用 `/storming context add name:<名稱> contains:<Aggregate 名稱，用逗號分隔>` 劃出 Bounded Context。");
+            case SD_EXPORT -> design.exportBacklog(s);
+            default -> {
+            }
+        }
+    }
+
+    // ---------------- Brainstorming ----------------
+
+    /** Stickies already on the board when Brainstorming starts do not count as new. */
+    private void markBaseline(Session s) {
+        BoardSnapshot snap = kit.readQuiet(s);
+        if (snap == null) return;
+        for (Sticky st : snap.stickies()) s.stickyFirstSeen.putIfAbsent(st.id, 0L);
+        kit.store.save(s);
+    }
+
+    /** True for a session whose board is polled while people brainstorm. */
+    static boolean polled(Session s) {
+        return (s.step == Step.BP_BRAINSTORM || s.step == Step.PM_EVENTS) && StormTemplate.of(s).readsBoard;
+    }
+
+    /** One poll: notes new stickies, and when they slow down asks the facilitator whether to end Brainstorming. */
+    void poll(Session s) {
+        BoardSnapshot snap = kit.readQuiet(s);
+        if (snap == null) return;
+        long now = System.currentTimeMillis();
+        boolean changed = false;
+        for (Sticky st : snap.stickies()) if (s.stickyFirstSeen.putIfAbsent(st.id, now) == null) changed = true;
+        List<Long> seen = s.stickyFirstSeen.values().stream().filter(t -> t > 0).toList();
+        if (StormRules.slowedDown(seen, s.stepStartedAt, now) && now - s.lastSlowdownProposalAt > 5 * 60_000L
+                && SpeechGate.allow(s, SpeechGate.Kind.SLOWDOWN_PROPOSAL)) {
+            s.lastSlowdownProposalAt = now;
+            changed = true;
+            long recent = seen.stream().filter(t -> t > now - 2 * 60_000L).count();
+            kit.msg.post(s, "最近 2 分鐘只新增 " + recent + " 張，要結束 Brainstorming 嗎？（由主持人決定）",
+                    List.of(Button.primary(StormIds.button(s, "end", "yes"), "結束"), Button.secondary(StormIds.button(s, "end", "wait"), "再等等")));
+            kit.store.log(s.id, "bot", "slowdown_proposal", Map.of("recent", recent, "total", seen.size()));
+        }
+        if (changed) kit.store.save(s);
+    }
+
+    // ---------------- Big Picture checks ----------------
+
+    private void gaps(Session s) {
+        if (!SpeechGate.allow(s, SpeechGate.Kind.GAP_QUESTION)) return;
+        BoardSnapshot snap = kit.read(s);
+        if (snap == null) return;
+        List<Sticky> events = StormRules.byX(snap.ofType(StickyType.EVENT));
+        if (events.isEmpty()) {
+            kit.msg.post(s, "白板上還沒有事件。");
+            return;
+        }
+        List<StormLlm.GapQuestion> gaps = llm.findGaps(s, events);
+        if (gaps.isEmpty()) kit.msg.post(s, "我沒有看到明顯的缺口。");
+        for (StormLlm.GapQuestion g : gaps) {
+            Proposal p = kit.proposal(s, "GAP", null, g.afterStickyId() == null ? List.of() : List.of(g.afterStickyId()), g.question(), 0);
+            p.messageId = "posted";
+            String why = s.mode == Mode.NOVICE && !g.reason().isBlank() ? "\n為什麼：" + g.reason() : "";
+            kit.msg.post(s, g.question() + why, List.of(
+                    StickyQuestions.answerButton(Button::primary, s, p, "filled", "補上了"),
+                    StickyQuestions.answerButton(Button::secondary, s, p, "unknown", "沒人知道，列為待查")));
+        }
+        if (s.step == Step.PM_EXCEPTIONS) {
+            List<OpenItem> open = s.openItems.stream().filter(o -> "OPEN".equals(o.status)).toList();
+            if (!open.isEmpty()) {
+                StringBuilder sb = new StringBuilder("目前未解決的 Hot Spot：");
+                open.forEach(o -> sb.append("\n- ").append(o.text).append(o.ownerId == null ? "（還沒有負責人）" : "（<@" + o.ownerId + ">）"));
+                kit.msg.post(s, sb.toString());
+            }
+        }
+        kit.store.save(s);
+    }
+
+    private void people(Session s) {
+        BoardSnapshot snap = kit.read(s);
+        if (snap == null) return;
+        if (SpeechGate.allow(s, SpeechGate.Kind.ORDER_QUESTION)) {
+            for (StormLlm.OrderIssue issue : llm.checkOrder(s, StormRules.byX(snap.ofType(StickyType.EVENT)))) {
+                Proposal p = kit.proposal(s, "ORDER", null, issue.stickyId().isBlank() ? List.of() : List.of(issue.stickyId()), issue.question(), 0);
+                p.messageId = "posted";
+                kit.msg.post(s, issue.question(), List.of(StickyQuestions.answerButton(Button::primary, s, p, "skip", "已調整"),
+                        StickyQuestions.answerButton(Button::secondary, s, p, "keep", "不用改")));
+            }
+        }
+        if (SpeechGate.allow(s, SpeechGate.Kind.PEOPLE_QUESTION)) {
+            questions.releaseLater(s, "external_system", snap);
+            List<String> quiet = quietParticipants(s, snap);
+            if (!quiet.isEmpty()) {
+                String text = "有要補的角色或外部系統嗎？你們熟悉的部分可能還有人沒寫到。";
+                if (s.mode == Mode.NOVICE) quiet.forEach(id -> kit.msg.dm(id, "（" + s.name + "）" + text));
+                else kit.msg.post(s, String.join("、", quiet.stream().map(id -> "<@" + id + ">").toList()) + "，" + text);
+            }
+        }
+        kit.store.save(s);
+    }
+
+    /** Joined people who wrote less than half the median number of stickies. */
+    private static List<String> quietParticipants(Session s, BoardSnapshot snap) {
+        Map<String, Integer> counts = new HashMap<>();
+        for (Sticky st : snap.stickies()) if (st.authorMiroId != null) counts.merge(st.authorMiroId, 1, Integer::sum);
+        List<Participant> mapped = s.participants.values().stream().filter(p -> p.miroUserId != null && p.role != Role.OBSERVER).toList();
+        if (mapped.size() < 2) return List.of();
+        List<Integer> sorted = mapped.stream().map(p -> counts.getOrDefault(p.miroUserId, 0)).sorted().toList();
+        int median = sorted.get(sorted.size() / 2);
+        return mapped.stream().filter(p -> counts.getOrDefault(p.miroUserId, 0) < median / 2.0).map(p -> p.discordId).toList();
+    }
+
+    private void hotspots(Session s) {
+        if (!SpeechGate.allow(s, SpeechGate.Kind.HOTSPOT_QUESTION)) return;
+        BoardSnapshot snap = kit.read(s);
+        questions.releaseLater(s, "question", snap);
+        List<String> pivotal = TimelineStep.pivotalTexts(s, snap);
+        if (!pivotal.isEmpty())
+            kit.msg.post(s, "關鍵事件在切時間軸時已經決定了：" + String.join("、", pivotal) + "（白板上分隔線前的那張）。要改切法可以 /storming timeline arrange 重排。");
+        else if (s.mode == Mode.NOVICE) kit.msg.post(s, "哪幾個事件改變了流程的走向？請在那幾張事件旁標上「關鍵事件」。");
+        kit.store.save(s);
+    }
+
+    private void voting(Session s) {
+        BoardSnapshot snap = kit.read(s);
+        if (snap == null) return;
+        List<Sticky> hot = snap.ofType(StickyType.HOTSPOT);
+        if (hot.isEmpty()) {
+            kit.msg.post(s, "白板上沒有 Hot Spot，沒有東西可以投票。");
+            return;
+        }
+        kit.msg.post(s, "開始投票：每人 " + HOTSPOT_VOTES + " 票，再按一次可以取消。投票期間我不提出新的問題。");
+        for (int i = 0; i < hot.size(); i += 25) {
+            List<Button> buttons = new ArrayList<>();
+            for (Sticky h : hot.subList(i, Math.min(hot.size(), i + 25)))
+                buttons.add(Button.secondary(StormIds.button(s, "vote", h.id), StormKit.truncate(h.text, 78)));
+            kit.msg.post(s, "Hot Spot（" + (i + 1) + "–" + Math.min(hot.size(), i + 25) + "）", buttons);
+        }
+    }
+
+    /** st:{session}:vote:{sticky}: a toggle, at most HOTSPOT_VOTES each. */
+    ButtonResult onVote(Session s, String actor, Press b) {
+        String sticky = b.arg(0);
+        List<String> mine = s.hotspotVotes.computeIfAbsent(actor, k -> new ArrayList<>());
+        if (mine.contains(sticky)) mine.remove(sticky);
+        else if (mine.size() >= HOTSPOT_VOTES) return ButtonResult.reply("每人最多 " + HOTSPOT_VOTES + " 票，先取消一票再投。");
+        else mine.add(sticky);
+        kit.store.save(s);
+        kit.store.log(s.id, actor, "vote", Map.of("votes", new ArrayList<>(mine)));
+        return ButtonResult.reply("你目前投了 " + mine.size() + " 票。");
+    }
+
+    // ---------------- Process Modelling checks ----------------
+
+    private void triggers(Session s) {
+        if (!SpeechGate.allow(s, SpeechGate.Kind.TRIGGER_REPORT)) return;
+        BoardSnapshot snap = kit.read(s);
+        if (snap == null) return;
+        int events = snap.ofType(StickyType.EVENT).size();
+        List<Sticky> noCommand = StormRules.eventsMissingCommand(snap.stickies());
+        List<Sticky> noActor = StormRules.commandsMissingActor(snap.stickies());
+        StringBuilder sb = new StringBuilder("已補齊 " + (events - noCommand.size()) + "／" + events + " 個事件的 Command。");
+        if (!noCommand.isEmpty()) {
+            sb.append("\n還沒有 Command 的事件：").append(String.join("、", noCommand.stream().map(x -> "「" + x.text + "」").toList()));
+            if (s.mode == Mode.NOVICE) sb.append("\n為什麼：每個事件都要知道是什麼動作造成的，Command 請貼在事件左邊。");
+        }
+        if (!noActor.isEmpty())
+            sb.append("\n還沒有 Actor 的 Command：").append(String.join("、", noActor.stream().map(x -> "「" + x.text + "」").toList()));
+        kit.msg.post(s, sb.toString(), List.of(Button.secondary(StormIds.button(s, "recheck"), "重新檢查")));
+    }
+
+    /** [重新檢查] under the trigger report. */
+    ButtonResult recheck(Session s) {
+        triggers(s);
+        return ButtonResult.reply("已重新檢查。");
+    }
+
+    private void confirm(Session s) {
+        if (!SpeechGate.allow(s, SpeechGate.Kind.CONFIRM_CHECKLIST)) return;
+        BoardSnapshot snap = kit.read(s);
+        if (snap == null) return;
+        List<Sticky> events = StormRules.byX(snap.ofType(StickyType.EVENT));
+        kit.msg.post(s, "請領域專家逐段確認事件牆：");
+        for (int i = 0; i < events.size(); i += WALL_PART) {
+            List<Sticky> part = events.subList(i, Math.min(events.size(), i + WALL_PART));
+            String number = String.valueOf(i / WALL_PART + 1);
+            kit.msg.post(s, number + ". " + String.join(" → ", part.stream().map(x -> x.text).toList()),
+                    List.of(Button.success(StormIds.button(s, "cf", number), "確認這一段")));
+        }
+    }
+
+    /** st:{session}:cf:{part}: a domain expert confirms one part of the wall. */
+    ButtonResult onConfirm(Session s, String actor, String actorName, Press b) {
+        if (!StormKit.leads(s, actor)) return ButtonResult.reply("請由領域專家確認。");
+        kit.decide(s, "CONFIRM", List.of(), "第 " + b.arg(0) + " 段", null, actor);
+        return ButtonResult.done("→ " + actorName + " 已確認");
+    }
+}

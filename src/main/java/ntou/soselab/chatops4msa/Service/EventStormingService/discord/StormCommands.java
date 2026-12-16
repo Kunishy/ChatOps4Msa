@@ -60,6 +60,7 @@ public final class StormCommands {
                         new SubcommandData("close", "結束並鎖定這一場（主持人限定）"),
                         new SubcommandData("undo", "還原最近一個動作（主持人，或做那個動作的人）"),
                         new SubcommandData("history", "列出可以還原的動作"),
+                        new SubcommandData("reset", "清除所有 EventStorming 紀錄（伺服器管理員限定；先移到備份資料夾，不會直接刪掉）"),
                         new SubcommandData("uml", "照事件牆的順序畫流程圖（UML 活動圖），大家確認後畫到白板（Process Modelling）"),
                         new SubcommandData("fix", "對鎖定的版本做小修正並保留紀錄")
                                 .addOption(OptionType.STRING, "content", "修正內容", true))

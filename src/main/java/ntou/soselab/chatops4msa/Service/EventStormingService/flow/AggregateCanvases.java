@@ -3,6 +3,7 @@ package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
 import net.dv8tion.jda.api.interactions.components.ActionRow;
 import net.dv8tion.jda.api.interactions.components.buttons.Button;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader.BoardSnapshot;
+import ntou.soselab.chatops4msa.Service.EventStormingService.discord.StormIds;
 import ntou.soselab.chatops4msa.Service.EventStormingService.check.StormRules;
 import ntou.soselab.chatops4msa.Service.EventStormingService.llm.StormLlm;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.*;
@@ -250,8 +251,8 @@ public final class AggregateCanvases {
         for (int i = 0; i < c.rules.size(); i++) if (c.rules.get(i).answer == null) open.add(i);
         for (int k = 0; k < open.size(); k++) {
             int i = open.get(k);
-            pair.add(Button.success(StormingService.id(s, "cv", c.id, "r", String.valueOf(i), "y"), (i + 1) + ". 是"));
-            pair.add(Button.danger(StormingService.id(s, "cv", c.id, "r", String.valueOf(i), "n"), (i + 1) + ". 不是"));
+            pair.add(Button.success(StormIds.button(s, "cv", c.id, "r", String.valueOf(i), "y"), (i + 1) + ". 是"));
+            pair.add(Button.danger(StormIds.button(s, "cv", c.id, "r", String.valueOf(i), "n"), (i + 1) + ". 不是"));
             if (pair.size() == 4 || k == open.size() - 1) {
                 rows.add(ActionRow.of(pair));
                 pair = new ArrayList<>();
@@ -259,15 +260,15 @@ public final class AggregateCanvases {
         }
         rows.add(ActionRow.of(levels(s, c, "t", "流量", List.of("LOW", "MEDIUM", "HIGH"), c.throughput.levelNow())));
         rows.add(ActionRow.of(levels(s, c, "z", "大小", List.of("SMALL", "MEDIUM", "LARGE"), c.size.levelNow())));
-        rows.add(ActionRow.of(Button.success(StormingService.id(s, "cv", c.id, "apply"), "全部照這樣，畫到白板"),
-                Button.secondary(StormingService.id(s, "cv", c.id, "skip"), "這個先不畫")));
+        rows.add(ActionRow.of(Button.success(StormIds.button(s, "cv", c.id, "apply"), "全部照這樣，畫到白板"),
+                Button.secondary(StormIds.button(s, "cv", c.id, "skip"), "這個先不畫")));
         return rows;
     }
 
     private static List<Button> levels(Session s, AggregateCanvas c, String what, String label, List<String> levels, String suggested) {
         List<Button> out = new ArrayList<>();
         for (String l : levels) {
-            String id = StormingService.id(s, "cv", c.id, what, l);
+            String id = StormIds.button(s, "cv", c.id, what, l);
             out.add(l.equals(suggested) ? Button.primary(id, label + "：" + level(l) + "（目前）") : Button.secondary(id, label + "：" + level(l)));
         }
         return out;

@@ -1,5 +1,6 @@
 package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
 
+import net.dv8tion.jda.api.interactions.components.ActionRow;
 import net.dv8tion.jda.api.interactions.components.buttons.Button;
 import net.dv8tion.jda.api.interactions.components.selections.StringSelectMenu;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader;
@@ -69,6 +70,11 @@ public class StormingService {
 
     public Optional<Session> byThread(String threadId) {
         return store.byThread(threadId);
+    }
+
+    /** A session that is still open, for buttons in private messages (those are not in the thread). */
+    public Optional<Session> activeById(String id) {
+        return store.byId(id).filter(x -> x.step != Step.CLOSED);
     }
 
     // =====================================================================
@@ -301,6 +307,7 @@ public class StormingService {
         return switch (action) {
             case "p" -> {
                 Proposal p = s.proposals.stream().filter(x -> x.id.equals(a3)).findFirst().orElse(null);
+                if (p != null && p.privateTo != null) yield "回覆私下的便利貼問題"; // undo is announced: keep it neutral
                 yield choiceLabel(a4) + (p == null || p.text == null ? "" : "「" + truncate(p.text, 24) + "」");
             }
             case "end" -> "yes".equals(a3) ? "結束 Brainstorming" : "再等等";
@@ -1060,6 +1067,15 @@ public class StormingService {
     private static final List<String> LABEL_PRIORITY = List.of(
             "out_of_scope", "unsure_scope", "unclear", "not_event", "too_coarse", "too_technical", "color_mismatch");
     private static final Set<String> FAMILIAR_ITEMIZED = Set.of("out_of_scope", "unsure_scope", "unclear");
+    /**
+     * Questions about how one person wrote their own sticky go to that person in a private message, so nobody
+     * is called out in front of the group. Scope and duplicates stay in the thread: those are the group's call.
+     */
+    private static final Set<String> PRIVATE_LABELS = Set.of("unclear", "not_event", "too_technical", "too_coarse", "color_mismatch");
+    /** Proposal.batch of a question asked privately (never posted in the thread). */
+    private static final int PRIVATE_BATCH = -2;
+    /** Questions per private message: one row of buttons each, and a message holds 5 rows. */
+    private static final int DM_MAX = 5;
 
     private void cleanup(Session s) {
         if (!SpeechGate.allow(s, SpeechGate.Kind.NOISE_QUESTION)) return;
@@ -1093,7 +1109,10 @@ public class StormingService {
             String label = LABEL_PRIORITY.stream().filter(l.labels()::contains).findFirst().orElse(null);
             if (label == null) continue;
             boolean itemized = s.mode == Mode.NOVICE || FAMILIAR_ITEMIZED.contains(label);
-            if (itemized) {
+            String author = itemized ? privateAuthor(s, st, label) : null;
+            if (author != null) {
+                proposal(s, "LABEL", label, List.of(st.id), l.evidence(), PRIVATE_BATCH).privateTo = author;
+            } else if (itemized) {
                 if (inBatch == SpeechGate.BATCH_SIZE) {
                     batch++;
                     inBatch = 0;
@@ -1109,7 +1128,111 @@ public class StormingService {
             msg.post(s, "沒有發現需要整理的便利貼。");
             return;
         }
+        int[] sent = sendPrivate(s, snap);
         postNextBatch(s, snap);
+        if (sent[0] > 0) msg.post(s, privateNotice(s, sent));
+    }
+
+    /** The Discord id to ask privately about this sticky, or null when the question belongs in the thread. */
+    private String privateAuthor(Session s, Sticky st, String label) {
+        if (label == null || !PRIVATE_LABELS.contains(label)) return null;
+        String author = authorDiscordId(s, st);
+        if (author == null) return null;
+        Role role = s.roleOf(author);
+        return role == null || role == Role.OBSERVER ? null : author;
+    }
+
+    /**
+     * Sends every unsent private question to its author, at most DM_MAX in one message. A question whose
+     * message cannot be delivered (DMs closed, Discord down) goes back to the thread as a new batch, as before.
+     * Returns {questions sent, people asked}.
+     */
+    private int[] sendPrivate(Session s, BoardSnapshot snap) {
+        Map<String, Sticky> byId = new HashMap<>();
+        if (snap != null) snap.stickies().forEach(x -> byId.put(x.id, x));
+        Map<String, List<Proposal>> byAuthor = new LinkedHashMap<>();
+        for (Proposal p : s.proposals)
+            if (!p.resolved && p.privateTo != null && p.messageId == null)
+                byAuthor.computeIfAbsent(p.privateTo, k -> new ArrayList<>()).add(p);
+        int questions = 0, people = 0;
+        List<Proposal> failed = new ArrayList<>();
+        for (Map.Entry<String, List<Proposal>> e : byAuthor.entrySet()) {
+            List<Proposal> mine = e.getValue();
+            boolean reached = false;
+            for (int i = 0; i < mine.size(); i += DM_MAX) {
+                List<Proposal> part = mine.subList(i, Math.min(mine.size(), i + DM_MAX));
+                StringBuilder sb = new StringBuilder("（" + s.name + "）整理便利貼：下面是你寫的便利貼。這則訊息只有你看得到，怎麼處理由你決定。");
+                List<ActionRow> rows = new ArrayList<>();
+                int n = 1;
+                for (Proposal p : part) {
+                    String mark = "①②③④⑤".substring(n - 1, n);
+                    sb.append("\n").append(mark).append(" ").append(privateQuestionText(s, p, byId));
+                    rows.add(ActionRow.of(privateButtons(s, p, mark)));
+                    n++;
+                }
+                Map<String, Object> detail = new LinkedHashMap<>();
+                detail.put("to", e.getKey());
+                detail.put("proposals", part.stream().map(p -> p.id).toList());
+                detail.put("labels", part.stream().map(p -> p.label).toList());
+                if (msg.dmNow(e.getKey(), sb.toString(), rows)) {
+                    part.forEach(p -> p.messageId = "dm");
+                    questions += part.size();
+                    reached = true;
+                    store.log(s.id, "bot", "private_question", detail);
+                } else {
+                    failed.addAll(part);
+                    store.log(s.id, "bot", "private_question_failed", detail);
+                }
+            }
+            if (reached) people++;
+        }
+        int batch = s.proposals.stream().mapToInt(p -> p.batch).max().orElse(0), inBatch = SpeechGate.BATCH_SIZE;
+        for (Proposal p : failed) {
+            if (inBatch == SpeechGate.BATCH_SIZE) {
+                batch++;
+                inBatch = 0;
+            }
+            p.privateTo = null;
+            p.batch = batch;
+            p.messageId = null;
+            inBatch++;
+        }
+        store.save(s);
+        return new int[]{questions, people};
+    }
+
+    private static String privateNotice(Session s, int[] sent) {
+        return "另外有 " + sent[0] + " 張便利貼的問題，我私訊問了寫的人（" + sent[1] + " 位），由他們自己決定怎麼處理。"
+                + (s.mode == Mode.NOVICE ? "\n為什麼：自己寫的便利貼本人最清楚意思，私下問也不會在大家面前被點名。" : "");
+    }
+
+    /** The question as said to the sticky's author. */
+    private String privateQuestionText(Session s, Proposal p, Map<String, Sticky> byId) {
+        Sticky st = p.stickyIds.isEmpty() ? null : byId.get(p.stickyIds.get(0));
+        String t = st == null ? "這張便利貼" : "「" + st.text + "」";
+        String evidence = p.text == null || p.text.isBlank() ? "" : (s.mode == Mode.NOVICE ? "\n　為什麼：" : "\n　依據：") + p.text;
+        return switch (p.label) {
+            case "unclear" -> t + " 我看不太懂，可以在白板上改寫得更清楚嗎？" + evidence;
+            case "not_event" -> t + " 看起來是意見或需求，不是已經發生的事。要移到停車場嗎？" + evidence;
+            case "too_technical" -> t + " 比較像系統的做法。可以改寫成業務上發生的事嗎？" + evidence;
+            case "too_coarse" -> t + " 涵蓋的範圍有點大。可以改寫成某一個時間點發生的事嗎？" + evidence;
+            case "color_mismatch" -> t + " 看起來是事件，要改成橙色嗎？" + evidence;
+            default -> t + evidence;
+        };
+    }
+
+    private List<Button> privateButtons(Session s, Proposal p, String mark) {
+        return switch (p.label) {
+            case "unclear", "too_technical", "too_coarse" -> List.of(
+                    Button.primary(id(s, "p", p.id, "fixed"), mark + "我改好了"),
+                    Button.danger(id(s, "p", p.id, "delete"), mark + "刪掉這張"),
+                    Button.secondary(id(s, "p", p.id, "keep"), mark + "保留原樣"));
+            case "not_event" -> List.of(
+                    Button.primary(id(s, "p", p.id, "park"), mark + "移到停車場"), Button.secondary(id(s, "p", p.id, "keep"), mark + "保留原樣"));
+            case "color_mismatch" -> List.of(
+                    Button.primary(id(s, "p", p.id, "recolor"), mark + "改成橙色"), Button.secondary(id(s, "p", p.id, "keep"), mark + "保留原樣"));
+            default -> buttonsFor(s, p, mark);
+        };
     }
 
     /** Posts the next unposted batch (at most 3 questions in one message), plus the one-line reminder once. */
@@ -1358,7 +1481,17 @@ public class StormingService {
             case "expand" -> {
                 List<Proposal> reminders = s.proposals.stream().filter(p -> !p.resolved && "LABEL".equals(p.kind) && p.batch == 0).toList();
                 int batch = s.proposals.stream().mapToInt(p -> p.batch).max().orElse(0) + 1, inBatch = 0;
+                BoardSnapshot snap = snapQuiet(s);
+                Map<String, Sticky> stickies = new HashMap<>();
+                if (snap != null) snap.stickies().forEach(x -> stickies.put(x.id, x));
                 for (Proposal p : reminders) {
+                    String author = p.stickyIds.isEmpty() ? null : privateAuthor(s, stickies.get(p.stickyIds.get(0)), p.label);
+                    if (author != null) {
+                        p.privateTo = author;
+                        p.batch = PRIVATE_BATCH;
+                        p.messageId = null;
+                        continue;
+                    }
                     if (inBatch == SpeechGate.BATCH_SIZE) {
                         batch++;
                         inBatch = 0;
@@ -1367,7 +1500,9 @@ public class StormingService {
                     p.messageId = null;
                     inBatch++;
                 }
-                postNextBatch(s, snapQuiet(s));
+                int[] sent = sendPrivate(s, snap);
+                postNextBatch(s, snap);
+                if (sent[0] > 0) msg.post(s, privateNotice(s, sent));
                 return ButtonResult.done("→ 已展開");
             }
             case "vote" -> {
@@ -1470,8 +1605,10 @@ public class StormingService {
     private ButtonResult onProposal(Session s, String actor, String actorName, String proposalId, String choice) {
         Proposal p = s.proposals.stream().filter(x -> x.id.equals(proposalId)).findFirst().orElse(null);
         if (p == null || p.resolved) return ButtonResult.reply("這一題已經處理過了。");
+        if (p.privateTo != null && !p.privateTo.equals(actor)) return ButtonResult.reply("這一題是私下問作者的，由作者決定。");
         String token = board.token(s);
         String miroNote = "";
+        int decisionsBefore = s.decisions.size();
         try {
             switch (choice) {
                 case "merge" -> {
@@ -1503,6 +1640,7 @@ public class StormingService {
                     if (token != null) editor.recolor(token, s.boardId, p.stickyIds.get(0), "light_yellow");
                     decide(s, "RECOLOR", p.stickyIds, "light_yellow", null, actor);
                 }
+                case "fixed" -> decide(s, "REWORDED", p.stickyIds, "作者改寫", null, actor);
                 case "filled" -> decide(s, "GAP_FILLED", p.stickyIds, p.text, null, actor);
                 case "unknown" -> {
                     OpenItem o = new OpenItem();
@@ -1521,9 +1659,17 @@ public class StormingService {
             decide(s, "MIRO_FAILED", p.stickyIds, choice, null, actor);
         }
         p.resolved = true;
+        if (p.privateTo != null) {
+            // kept in the log for the study, but the export does not say who or why
+            for (Decision d : s.decisions.subList(decisionsBefore, s.decisions.size())) {
+                d.privately = true;
+                d.reason = null;
+            }
+            store.log(s.id, actor, "private_answer", Map.of("proposal", p.id, "label", p.label, "choice", choice));
+        }
         store.save(s);
         boolean batchDone = s.proposals.stream().noneMatch(x -> x.batch == p.batch && x.batch > 0 && !x.resolved && "posted".equals(x.messageId));
-        if (batchDone && ("MERGE".equals(p.kind) || "LABEL".equals(p.kind))) postNextBatch(s, snapQuiet(s));
+        if (p.batch > 0 && batchDone && ("MERGE".equals(p.kind) || "LABEL".equals(p.kind))) postNextBatch(s, snapQuiet(s));
         return new ButtonResult(null, "→ " + actorName + "：" + choiceLabel(choice) + miroNote, false, null);
     }
 
@@ -1699,6 +1845,7 @@ public class StormingService {
             case "recolor" -> "改成橙色";
             case "hotspot" -> "改成 Hot Spot";
             case "external" -> "改成外部系統";
+            case "fixed" -> "改好了";
             case "filled" -> "補上了";
             case "unknown" -> "列為待查";
             default -> choice;

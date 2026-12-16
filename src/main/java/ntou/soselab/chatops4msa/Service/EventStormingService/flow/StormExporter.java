@@ -73,8 +73,8 @@ public final class StormExporter {
         sb.append("\n## 決策紀錄\n\n");
         for (Decision d : v.decisions)
             sb.append("- ").append(d.type).append(" ").append(d.choice == null ? "" : d.choice)
-                    .append(d.reason == null ? "" : "（理由：" + d.reason + "）")
-                    .append(" by <@").append(d.byDiscordId).append(">\n");
+                    .append(d.privately ? "（作者私下決定）\n"
+                            : (d.reason == null ? "" : "（理由：" + d.reason + "）") + " by <@" + d.byDiscordId + ">\n");
         return sb.toString();
     }
 

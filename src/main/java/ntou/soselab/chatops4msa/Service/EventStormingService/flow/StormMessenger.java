@@ -2,6 +2,7 @@ package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
 
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.Message;
+import net.dv8tion.jda.api.entities.channel.concrete.PrivateChannel;
 import net.dv8tion.jda.api.entities.channel.concrete.ThreadChannel;
 import net.dv8tion.jda.api.interactions.components.ActionRow;
 import net.dv8tion.jda.api.interactions.components.buttons.Button;
@@ -96,6 +97,25 @@ public class StormMessenger {
 
     public static FileUpload file(String name, String content) {
         return FileUpload.fromData(content.getBytes(StandardCharsets.UTF_8), name);
+    }
+
+    /**
+     * Sends a private message now and says whether it arrived: false when the person does not accept DMs
+     * from server members, or Discord cannot be reached. Blocks, so never call it from a JDA callback.
+     */
+    public boolean dmNow(String discordUserId, String text, List<ActionRow> rows) {
+        try {
+            PrivateChannel pc = jda().retrieveUserById(discordUserId).complete().openPrivateChannel().complete();
+            List<String> parts = split(text);
+            for (int i = 0; i < parts.size() - 1; i++) pc.sendMessage(parts.get(i)).complete();
+            String last = parts.get(parts.size() - 1);
+            if (rows.isEmpty()) pc.sendMessage(last).complete();
+            else pc.sendMessage(last).setComponents(rows.subList(0, Math.min(5, rows.size()))).complete();
+            return true;
+        } catch (Exception e) {
+            System.out.println("[Storm] could not DM user " + discordUserId + ": " + e.getMessage());
+            return false;
+        }
     }
 
     public void dm(String discordUserId, String text) {

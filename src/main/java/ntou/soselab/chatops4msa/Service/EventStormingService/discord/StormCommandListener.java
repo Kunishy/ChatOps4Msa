@@ -165,7 +165,11 @@ public class StormCommandListener extends ListenerAdapter {
         String id = event.getComponentId();
         if (!id.startsWith("st:")) return;
         String[] parts = id.split(":");
-        Optional<Session> found = storm.byThread(event.getChannel().getId());
+        // a private message is not in the thread: find the session by id, and only answers to a sticky question
+        // are sent privately (StormingService checks that the presser is the author it was sent to)
+        Optional<Session> found = event.getChannelType() == ChannelType.PRIVATE
+                ? (parts.length > 4 && "p".equals(parts[2]) ? storm.activeById(parts[1]) : Optional.empty())
+                : storm.byThread(event.getChannel().getId());
         if (found.isEmpty() || !found.get().id.equals(parts[1])) {
             event.reply("這個按鈕已失效。").setEphemeral(true).queue();
             return;

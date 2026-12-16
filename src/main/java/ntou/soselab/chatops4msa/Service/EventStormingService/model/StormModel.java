@@ -113,6 +113,8 @@ public final class StormModel {
         public String reason;
         public String byDiscordId;
         public long at;
+        /** Decided by a sticky's author in a private message: exports leave out who and why. */
+        public boolean privately;
     }
 
     /** Hot spot, open question or to-do that must be handled or accepted before closing. */
@@ -138,6 +140,8 @@ public final class StormModel {
         public String messageId;
         public boolean resolved;
         public int batch;
+        /** Discord id of the sticky's author when the question was sent to them privately, else null. */
+        public String privateTo;
     }
 
     /** An Aggregate candidate (P3). */

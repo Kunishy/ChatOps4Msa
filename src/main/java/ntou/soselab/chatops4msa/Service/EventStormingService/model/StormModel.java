@@ -21,7 +21,7 @@ public final class StormModel {
     /** Sticky type, derived from the Miro sticky color. */
     public enum StickyType {EVENT, COMMAND, ACTOR, POLICY, READ_MODEL, HOTSPOT, EXTERNAL, OTHER}
 
-    /** Steps of each stage, advanced only by the facilitator with /storm next. */
+    /** Steps of each stage, advanced only by the facilitator with the [下一步] button. */
     public enum Step {
         // Big Picture
         BP_SETUP(Stage.BIG_PICTURE, "開場"),
@@ -37,6 +37,7 @@ public final class StormModel {
         PM_EVENTS(Stage.PROCESS, "收集事件"),
         PM_TRIGGERS(Stage.PROCESS, "補觸發元素"),
         PM_EXCEPTIONS(Stage.PROCESS, "例外與 Hot Spot"),
+        PM_FLOW(Stage.PROCESS, "流程圖"),
         PM_CONFIRM(Stage.PROCESS, "確認事件牆"),
         // Software Design
         SD_REVIEW(Stage.DESIGN, "回顧事件牆"),
@@ -187,6 +188,73 @@ public final class StormModel {
         public List<String> itemIds = new ArrayList<>();
     }
 
+    /**
+     * A UML activity diagram of one Process Modelling wall, drafted by the bot from the timeline the wall was
+     * laid out in and the stickies people added: swimlanes are who acts, actions are commands with the events
+     * they create, diamonds are branches, bars are things that happen at the same time. People answer where
+     * unclear paths go; the facilitator draws it on the board.
+     */
+    public static class FlowChart {
+        public String id;
+        public String name;
+        public List<FlowLane> lanes = new ArrayList<>();
+        public List<FlowNode> nodes = new ArrayList<>();
+        public List<FlowEdge> edges = new ArrayList<>();
+        public List<FlowQuestion> questions = new ArrayList<>();
+        public List<String> warnings = new ArrayList<>();
+        /** false: the LLM gave nothing usable, so the paths follow the wall's columns only. */
+        public boolean byLlm;
+        public String status = "PROPOSED"; // PROPOSED, DRAWN, SKIPPED, REPLACED
+        public String frameId;
+        /** What the bot put in the frame: shapes and texts, and the arrows between them. */
+        public List<String> itemIds = new ArrayList<>();
+        public List<String> connectorIds = new ArrayList<>();
+    }
+
+    public static class FlowLane {
+        public String id;
+        public String name;
+        public String kind;          // ACTOR, EXTERNAL, SYSTEM, NONE
+    }
+
+    public static class FlowNode {
+        /**
+         * e1.. for the wall's events (in timeline order); d{n} the diamond and f{n}/j{n} the bars of column n
+         * of the wall; start, end.
+         */
+        public String id;
+        public String kind;          // START, END, ACTION, DECISION, FORK, JOIN
+        /** Column of the wall it belongs to, from 1 (0 for start and end). */
+        public int column;
+        public String lane;
+        /** The command (or the event itself when no command creates it yet); the question of a diamond. */
+        public String text;
+        public String eventId;
+        public String eventText;
+        public String commandId;
+        /** The policy that runs the command by itself, when there is one. */
+        public String policy;
+        /** true when the command was matched to its event by position (no connector on the board). */
+        public boolean byPosition;
+        /** Hot Spots and read models next to it, as shown on the diagram. */
+        public List<String> notes = new ArrayList<>();
+    }
+
+    public static class FlowEdge {
+        public String from;
+        public String to;
+        public String guard;         // the condition on an arrow out of a diamond
+    }
+
+    /** Where an unclear path goes next: options are node ids ("end" = the flow ends there). */
+    public static class FlowQuestion {
+        public String about;
+        public String text;
+        public List<String> options = new ArrayList<>();
+        public String answer;
+        public String answeredBy;
+    }
+
     public static class Transition {
         public String from;
         public String to;
@@ -252,10 +320,11 @@ public final class StormModel {
         public List<Group> groups = new ArrayList<>();
         public List<BoundedContext> contexts = new ArrayList<>();
         public List<AggregateCanvas> canvases = new ArrayList<>();
+        public List<FlowChart> flows = new ArrayList<>();
         /** Questions found during voting, carried to the next session instead of being asked now. */
         public List<String> deferredQuestions = new ArrayList<>();
         public List<String> versionIds = new ArrayList<>();
-        /** The /timeline plan (TimelinePlan JSON) last applied to the board; saved with the locked version. */
+        /** The /storming timeline arrange plan (TimelinePlan JSON) last applied to the board; saved with the locked version. */
         public String timeline;
         /** Phase titles and the lines between phases the bot put on the board with that timeline (Miro item ids). */
         public List<String> timelineLabels = new ArrayList<>();
@@ -267,7 +336,7 @@ public final class StormModel {
         public String sourcePlan;
         public int pickedSegment;
         public String workFrameId;
-        /** Undo stack, newest last. /storm undo reverts the newest record. */
+        /** Undo stack, newest last. /storming undo reverts the newest record. */
         public List<UndoRecord> undo = new ArrayList<>();
 
         public boolean isFacilitator(String discordId) {
@@ -328,9 +397,10 @@ public final class StormModel {
         public List<Group> groups = new ArrayList<>();
         public List<BoundedContext> contexts = new ArrayList<>();
         public List<AggregateCanvas> canvases = new ArrayList<>();
+        public List<FlowChart> flows = new ArrayList<>();
         public List<String> deferredQuestions = new ArrayList<>();
         public String summary;
-        /** The applied /timeline plan (TimelinePlan JSON), null when the session never applied one. */
+        /** The applied /storming timeline arrange plan (TimelinePlan JSON), null when the session never applied one. */
         public String timeline;
         /** Hot Spot sticky id to the number of votes it got. Empty in versions locked before votes were kept. */
         public Map<String, Integer> votes = new LinkedHashMap<>();

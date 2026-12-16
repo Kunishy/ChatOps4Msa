@@ -5,6 +5,7 @@ import net.dv8tion.jda.api.interactions.commands.build.CommandData;
 import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
+import net.dv8tion.jda.api.interactions.commands.build.SubcommandGroupData;
 
 import java.util.List;
 import java.util.Set;
@@ -19,9 +20,13 @@ public final class StormCommands {
     private StormCommands() {
     }
 
-    public static final Set<String> NAMES = Set.of("storm", "hotspot", "design", "fix", "agg", "check", "context", "export", "timeline");
+    /**
+     * Every EventStorming command is a subcommand of /storming (e.g. /storming timeline arrange), so typing
+     * /storming lists them all and none can be mixed up with the low-code commands.
+     */
+    public static final Set<String> NAMES = Set.of("storming");
 
-    /** Choices for the type option of /storm start; values are read by StormOpening.parseType. */
+    /** Choices for the type option of /storming start; values are read by StormOpening.parseType. */
     static OptionData typeOption() {
         return new OptionData(OptionType.STRING, "type", "這場的類型", true)
                 .addChoice("Big Picture — 看整個業務", "big_picture")
@@ -40,8 +45,8 @@ public final class StormCommands {
                 .addChoice("領域專家", "DOMAIN_EXPERT")
                 .addChoice("參與者", "PARTICIPANT")
                 .addChoice("觀察者", "OBSERVER");
-        return List.of(
-                Commands.slash("storm", "EventStorming 場次").addSubcommands(
+        return List.of(Commands.slash("storming", "EventStorming：開場、時間軸、流程圖、Aggregate 等所有指令")
+                .addSubcommands(
                         new SubcommandData("start", "開一場 EventStorming：選類型、建立討論串並綁定 Miro 白板")
                                 .addOption(OptionType.STRING, "name", "場次名稱，例如「招募 Big Picture」", true)
                                 .addOption(OptionType.STRING, "board", "Miro board ID（網址 /board/ 後面那段）", true)
@@ -52,37 +57,38 @@ public final class StormCommands {
                         new SubcommandData("role", "指定角色（主持人限定）")
                                 .addOption(OptionType.USER, "user", "要指定的人", true)
                                 .addOptions(role),
-                        new SubcommandData("next", "進入下一步（主持人限定）"),
                         new SubcommandData("close", "結束並鎖定這一場（主持人限定）"),
                         new SubcommandData("undo", "還原最近一個動作（主持人，或做那個動作的人）"),
-                        new SubcommandData("history", "列出可以還原的動作")),
-                Commands.slash("timeline", "時間軸").addSubcommands(
-                        new SubcommandData("arrange", "依發生先後提出事件順序，主持人按套用後由 bot 排到白板上")),
-                Commands.slash("hotspot", "Hot Spot").addSubcommands(
-                        new SubcommandData("add", "記錄一個 Hot Spot，並指定負責人與期限")
-                                .addOption(OptionType.STRING, "content", "Hot Spot 內容", true)
-                                .addOption(OptionType.USER, "owner", "負責人", false)
-                                .addOption(OptionType.STRING, "due", "期限 yyyy-mm-dd", false)),
-                Commands.slash("design", "Software Design").addSubcommands(
-                        new SubcommandData("start", "載入鎖定的 Process 版本，開一場 Software Design")
-                                .addOption(OptionType.STRING, "name", "場次名稱", true)
-                                .addOption(OptionType.STRING, "board", "Miro board ID", true)
-                                .addOption(OptionType.STRING, "source", "上一場版本，例如「面試流程 v1」", true)
-                                .addOption(OptionType.STRING, "focus", "主軸（不填就沿用上一場）", false)
-                                .addOptions(templateOption())),
-                Commands.slash("fix", "對鎖定的版本做小修正並保留紀錄")
-                        .addOption(OptionType.STRING, "content", "修正內容", true),
-                Commands.slash("agg", "Aggregate").addSubcommands(
-                        new SubcommandData("propose", "提出 Aggregate 候選與理由，由主持人逐群決定"),
-                        new SubcommandData("canvas", "替接受的 Aggregate 起草設計畫布（Aggregate Design Canvas），大家確認後畫到白板")
-                                .addOption(OptionType.STRING, "name", "只起草這一個 Aggregate（不填就全部）", false)),
-                Commands.slash("check", "檢查").addSubcommands(
-                        new SubcommandData("rules", "檢查「事件→事件」「Command→Command」")),
-                Commands.slash("context", "Bounded Context").addSubcommands(
-                        new SubcommandData("add", "劃一個 Bounded Context")
-                                .addOption(OptionType.STRING, "name", "Context 名稱", true)
-                                .addOption(OptionType.STRING, "contains", "包含的 Aggregate 名稱，用逗號分隔", true)),
-                Commands.slash("export", "匯出").addSubcommands(
-                        new SubcommandData("backlog", "產生 user story 與 Given-When-Then 草稿（待人工審核）")));
+                        new SubcommandData("history", "列出可以還原的動作"),
+                        new SubcommandData("uml", "照事件牆的順序畫流程圖（UML 活動圖），大家確認後畫到白板（Process Modelling）"),
+                        new SubcommandData("fix", "對鎖定的版本做小修正並保留紀錄")
+                                .addOption(OptionType.STRING, "content", "修正內容", true))
+                .addSubcommandGroups(
+                        new SubcommandGroupData("timeline", "時間軸").addSubcommands(
+                                new SubcommandData("arrange", "依發生先後提出事件順序，主持人按套用後由 bot 排到白板上")),
+                        new SubcommandGroupData("hotspot", "Hot Spot").addSubcommands(
+                                new SubcommandData("add", "記錄一個 Hot Spot，並指定負責人與期限")
+                                        .addOption(OptionType.STRING, "content", "Hot Spot 內容", true)
+                                        .addOption(OptionType.USER, "owner", "負責人", false)
+                                        .addOption(OptionType.STRING, "due", "期限 yyyy-mm-dd", false)),
+                        new SubcommandGroupData("design", "Software Design").addSubcommands(
+                                new SubcommandData("start", "載入鎖定的 Process 版本，開一場 Software Design")
+                                        .addOption(OptionType.STRING, "name", "場次名稱", true)
+                                        .addOption(OptionType.STRING, "board", "Miro board ID", true)
+                                        .addOption(OptionType.STRING, "source", "上一場版本，例如「面試流程 v1」", true)
+                                        .addOption(OptionType.STRING, "focus", "主軸（不填就沿用上一場）", false)
+                                        .addOptions(templateOption())),
+                        new SubcommandGroupData("agg", "Aggregate").addSubcommands(
+                                new SubcommandData("propose", "提出 Aggregate 候選與理由，由主持人逐群決定"),
+                                new SubcommandData("canvas", "替接受的 Aggregate 起草設計畫布（Aggregate Design Canvas），大家確認後畫到白板")
+                                        .addOption(OptionType.STRING, "name", "只起草這一個 Aggregate（不填就全部）", false)),
+                        new SubcommandGroupData("check", "檢查").addSubcommands(
+                                new SubcommandData("rules", "檢查「事件→事件」「Command→Command」")),
+                        new SubcommandGroupData("context", "Bounded Context").addSubcommands(
+                                new SubcommandData("add", "劃一個 Bounded Context")
+                                        .addOption(OptionType.STRING, "name", "Context 名稱", true)
+                                        .addOption(OptionType.STRING, "contains", "包含的 Aggregate 名稱，用逗號分隔", true)),
+                        new SubcommandGroupData("export", "匯出").addSubcommands(
+                                new SubcommandData("backlog", "產生 user story 與 Given-When-Then 草稿（待人工審核）"))));
     }
 }

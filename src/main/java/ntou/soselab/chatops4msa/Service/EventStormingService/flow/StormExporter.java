@@ -62,6 +62,9 @@ public final class StormExporter {
                         .append(asked.isEmpty() ? "" : "；待確認：" + String.join("；", asked)).append("\n");
             }
         }
+        FlowChart flow = v.flows == null ? null : FlowCharts.latest(v.flows);
+        if (flow != null)
+            sb.append("\n").append(FlowCharts.markdown(flow, "流程圖：" + flow.name + "（" + ("DRAWN".equals(flow.status) ? "已畫到白板" : "草稿") + "）"));
         if (!v.contexts.isEmpty()) {
             sb.append("\n## Bounded Context\n\n");
             for (BoundedContext c : v.contexts) sb.append("- ").append(c.name).append("：").append(String.join("、", c.groupNames)).append("\n");

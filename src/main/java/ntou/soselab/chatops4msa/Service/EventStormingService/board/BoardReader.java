@@ -30,6 +30,8 @@ public class BoardReader {
 
     /** Title prefix of the frames the bot draws Aggregate Design Canvases in; the sticky copies there are not read. */
     public static final String CANVAS_FRAME = "Aggregate Design Canvas：";
+    /** Title prefix of the frames the bot draws Process Modelling flow diagrams in (shapes only, never read). */
+    public static final String FLOW_FRAME = "流程圖：";
 
     /** The facilitator's Miro token, or null when they have not run /miro_connect since the bot started. */
     public String token(Session session) {
@@ -62,7 +64,7 @@ public class BoardReader {
             String frameTitle = s.parentFrameId == null ? "" : frameTitles.getOrDefault(s.parentFrameId, "");
             if (frameTitle.contains("停車場") || frameTitle.toLowerCase().contains("parking")) parked.add(s);
             // the copies on an Aggregate Design Canvas are not part of the wall
-            else if (!frameTitle.contains("答案") && !frameTitle.startsWith(CANVAS_FRAME) && (only == null || only.equals(s.parentFrameId)))
+            else if (!frameTitle.contains("答案") && !frameTitle.startsWith(CANVAS_FRAME) && !frameTitle.startsWith(FLOW_FRAME) && (only == null || only.equals(s.parentFrameId)))
                 stickies.add(s);
         }
 

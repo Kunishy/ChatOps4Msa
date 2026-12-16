@@ -36,7 +36,7 @@ public class StormDesignService {
         this.editor = editor;
     }
 
-    /** /agg propose, or entering the Aggregate step. actor == null means the bot started it. */
+    /** /storming agg propose, or entering the Aggregate step. actor == null means the bot started it. */
     public String propose(Session s, String actor) {
         if (actor == null && !SpeechGate.allow(s, SpeechGate.Kind.GROUP_PROPOSAL)) return "";
         BoardSnapshot snap = read(s);
@@ -136,17 +136,17 @@ public class StormDesignService {
     // =====================================================================
 
     /**
-     * /agg canvas, or entering the canvas step (actor == null): the bot drafts one canvas per accepted Aggregate
+     * /storming agg canvas, or entering the canvas step (actor == null): the bot drafts one canvas per accepted Aggregate
      * (or only the one named) from the wall; people answer the rules and pick the levels; the facilitator draws it.
      */
     public String canvas(Session s, String actor, String name) {
         if (actor == null && !SpeechGate.allow(s, SpeechGate.Kind.CANVAS_PROPOSAL)) return "";
-        if (actor != null && (s.roleOf(actor) == null || s.roleOf(actor) == Role.OBSERVER)) return "請先 /storm join 再起草畫布。";
+        if (actor != null && (s.roleOf(actor) == null || s.roleOf(actor) == Role.OBSERVER)) return "請先 /storming join 再起草畫布。";
         boolean one = name != null && !name.isBlank();
         List<Group> targets = s.groups.stream().filter(AggregateCanvases::accepted)
                 .filter(g -> !one || g.name.equals(name.trim())).toList();
         if (targets.isEmpty()) {
-            String r = one ? "找不到接受過的 Aggregate「" + name.trim() + "」。" : "還沒有接受的 Aggregate：請先 /agg propose 分群，主持人接受後再起草畫布。";
+            String r = one ? "找不到接受過的 Aggregate「" + name.trim() + "」。" : "還沒有接受的 Aggregate：請先 /storming agg propose 分群，主持人接受後再起草畫布。";
             if (actor == null) msg.post(s, r);
             return r;
         }
@@ -185,7 +185,7 @@ public class StormDesignService {
                     "carried", carried));
         }
         int made = targets.size() - failed.size();
-        if (!failed.isEmpty()) msg.post(s, "這幾個沒有起草：" + String.join("、", failed) + "。可以用 /agg canvas name:<名稱> 再試一次。");
+        if (!failed.isEmpty()) msg.post(s, "這幾個沒有起草：" + String.join("、", failed) + "。可以用 /storming agg canvas name:<名稱> 再試一次。");
         return made == 0 ? "沒有起草任何畫布。" : "已起草 " + made + " 張設計畫布：規則請參加的人按「是／不是」，主持人決定要不要畫到白板。";
     }
 
@@ -294,12 +294,12 @@ public class StormDesignService {
                 + (pending > 0 ? "、待確認 " + pending + " 條（畫成「？」）" : "") + "；流量" + AggregateCanvases.level(c.throughput.levelNow())
                 + "、大小" + AggregateCanvases.level(c.size.levelNow()) + "。"
                 + (previous != null ? "這個 Aggregate 之前畫過，舊的內容已換掉。" : "")
-                + (failed > 0 ? "\n有 " + failed + " 個項目沒畫上去（Miro 回錯誤），可以 /storm undo 後再試一次。" : "")
-                + "\n要還原可以 /storm undo。");
+                + (failed > 0 ? "\n有 " + failed + " 個項目沒畫上去（Miro 回錯誤），可以 /storming undo 後再試一次。" : "")
+                + "\n要還原可以 /storming undo。");
         return "已畫到白板。";
     }
 
-    /** /check rules, or entering the rules step. */
+    /** /storming check rules, or entering the rules step. */
     public String checkRules(Session s, boolean botInitiated) {
         if (botInitiated && !SpeechGate.allow(s, SpeechGate.Kind.RULE_REPORT)) return "";
         BoardSnapshot snap = read(s);
@@ -316,17 +316,17 @@ public class StormDesignService {
         for (StormRules.Violation v : violations)
             sb.append("\n- ").append(v.rule()).append("：「").append(v.from().text).append("」→「").append(v.to().text)
                     .append("」。可能的修法：").append(v.suggestion());
-        sb.append("\n修正後可以再跑一次 /check rules。");
+        sb.append("\n修正後可以再跑一次 /storming check rules。");
         msg.post(s, sb.toString());
         return "發現 " + violations.size() + " 處違規。";
     }
 
-    /** /context add: a bounded context made of named Aggregate groups. */
+    /** /storming context add: a bounded context made of named Aggregate groups. */
     public String contextAdd(Session s, String actor, String name, String containsCsv) {
         if (!s.isFacilitator(actor)) return "邊界由主持人決定。";
         List<String> wanted = Arrays.stream(containsCsv.split("[,，、]")).map(String::trim).filter(x -> !x.isBlank()).toList();
         List<String> missing = wanted.stream().filter(w -> s.groups.stream().noneMatch(g -> g.name.equals(w) && !"REJECTED".equals(g.status))).toList();
-        if (!missing.isEmpty()) return "找不到這些 Aggregate：" + String.join("、", missing) + "。請用 /agg propose 產生的名稱。";
+        if (!missing.isEmpty()) return "找不到這些 Aggregate：" + String.join("、", missing) + "。請用 /storming agg propose 產生的名稱。";
         s.contexts.removeIf(c -> c.name.equals(name));
         BoundedContext c = new BoundedContext();
         c.name = name;
@@ -361,7 +361,7 @@ public class StormDesignService {
         return "已新增 Context「" + name + "」。";
     }
 
-    /** /export backlog, or entering the export step. All drafts are marked for human review. */
+    /** /storming export backlog, or entering the export step. All drafts are marked for human review. */
     public String exportBacklog(Session s) {
         BoardSnapshot snap = read(s);
         if (snap == null) return "讀不到白板。";

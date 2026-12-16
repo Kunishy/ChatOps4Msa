@@ -68,7 +68,7 @@ public class StormStore {
         write(dir.resolve("versions").resolve(safe(version.id) + ".json"), version);
     }
 
-    /** Used when /storm undo reverts a /storm close. */
+    /** Used when /storming undo reverts a /storming close. */
     public synchronized void deleteVersion(String id) {
         versions.remove(id);
         try {

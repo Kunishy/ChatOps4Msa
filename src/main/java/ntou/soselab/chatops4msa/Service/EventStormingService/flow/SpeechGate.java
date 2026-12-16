@@ -16,7 +16,7 @@ public final class SpeechGate {
     public enum Kind {
         STEP_INFO, SLOWDOWN_PROPOSAL, GAP_QUESTION, NOISE_QUESTION, ORDER_QUESTION,
         PEOPLE_QUESTION, HOTSPOT_QUESTION, TRIGGER_REPORT, CONFIRM_CHECKLIST, VOTE, GROUP_PROPOSAL, RULE_REPORT,
-        CANVAS_PROPOSAL
+        CANVAS_PROPOSAL, FLOW_PROPOSAL
     }
 
     public static boolean allow(Session session, Kind kind) {
@@ -33,6 +33,7 @@ public final class SpeechGate {
             case BP_HOTSPOTS -> kind == Kind.HOTSPOT_QUESTION;
             case PM_TRIGGERS -> kind == Kind.TRIGGER_REPORT;
             case PM_EXCEPTIONS -> kind == Kind.GAP_QUESTION;
+            case PM_FLOW -> kind == Kind.FLOW_PROPOSAL;
             case PM_CONFIRM -> kind == Kind.CONFIRM_CHECKLIST;
             case SD_AGGREGATES -> kind == Kind.GROUP_PROPOSAL;
             case SD_RULES -> kind == Kind.RULE_REPORT;

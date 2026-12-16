@@ -40,7 +40,7 @@ import java.util.function.Supplier;
 
 /**
  * Discord side of EventStorming: slash commands, buttons ("st:..."), modals ("stm:...") and the
- * /storm join picker ("stj:..."). Work that may call Miro or the LLM runs on a small worker pool so
+ * /storming join picker ("stj:..."). Work that may call Miro or the LLM runs on a small worker pool so
  * the JDA event thread is never blocked; the interaction is acknowledged first.
  */
 @Service
@@ -62,20 +62,20 @@ public class StormCommandListener extends ListenerAdapter {
         String full = event.getFullCommandName();
         User user = event.getUser();
 
-        if (full.equals("storm start") || full.equals("design start")) {
-            startSession(event, full.equals("design start"));
+        if (full.equals("storming start") || full.equals("storming design start")) {
+            startSession(event, full.equals("storming design start"));
             return;
         }
 
         Optional<Session> found = event.getChannelType().isThread() ? storm.byThread(event.getChannel().getId()) : Optional.empty();
         if (found.isEmpty()) {
-            event.reply("請在 EventStorming 的討論串裡使用這個指令（先用 /storm start 開一場）。").setEphemeral(true).queue();
+            event.reply("請在 EventStorming 的討論串裡使用這個指令（先用 /storming start 開一場）。").setEphemeral(true).queue();
             return;
         }
         Session s = found.get();
 
         switch (full) {
-            case "storm join" -> {
+            case "storming join" -> {
                 event.deferReply(true).queue();
                 workers.submit(() -> {
                     List<String[]> members;
@@ -95,7 +95,7 @@ public class StormCommandListener extends ListenerAdapter {
                             .addActionRow(menu.build()).queue();
                 });
             }
-            case "storm role" -> {
+            case "storming role" -> {
                 OptionMapping target = event.getOption("user");
                 OptionMapping role = event.getOption("role");
                 if (target == null || role == null) {
@@ -105,19 +105,19 @@ public class StormCommandListener extends ListenerAdapter {
                 event.reply(storm.role(s, user.getId(), target.getAsUser().getId(), target.getAsUser().getName(),
                         Role.valueOf(role.getAsString()))).setEphemeral(true).queue();
             }
-            case "storm next" -> async(event, () -> storm.next(s, user.getId()));
-            case "storm close" -> async(event, () -> storm.close(s, user.getId()));
-            case "hotspot add" -> async(event, () -> storm.hotspotAdd(s, user.getId(), str(event, "content"),
+            case "storming close" -> async(event, () -> storm.close(s, user.getId()));
+            case "storming hotspot add" -> async(event, () -> storm.hotspotAdd(s, user.getId(), str(event, "content"),
                     event.getOption("owner") == null ? null : event.getOption("owner").getAsUser().getId(), str(event, "due")));
-            case "fix" -> event.reply(storm.fix(s, user.getId(), str(event, "content"))).setEphemeral(true).queue();
-            case "storm undo" -> async(event, () -> storm.undo(s, user.getId()));
-            case "storm history" -> event.reply(storm.history(s)).setEphemeral(true).queue();
-            case "timeline arrange" -> async(event, () -> storm.timelineArrange(s, user.getId()));
-            case "agg propose" -> async(event, () -> storm.aggPropose(s, user.getId()));
-            case "agg canvas" -> async(event, () -> storm.aggCanvas(s, user.getId(), str(event, "name")));
-            case "check rules" -> async(event, () -> storm.checkRules(s));
-            case "context add" -> async(event, () -> storm.contextAdd(s, user.getId(), str(event, "name"), str(event, "contains")));
-            case "export backlog" -> async(event, () -> storm.exportBacklog(s));
+            case "storming fix" -> event.reply(storm.fix(s, user.getId(), str(event, "content"))).setEphemeral(true).queue();
+            case "storming undo" -> async(event, () -> storm.undo(s, user.getId()));
+            case "storming history" -> event.reply(storm.history(s)).setEphemeral(true).queue();
+            case "storming timeline arrange" -> async(event, () -> storm.timelineArrange(s, user.getId()));
+            case "storming uml" -> async(event, () -> storm.flowDraft(s, user.getId()));
+            case "storming agg propose" -> async(event, () -> storm.aggPropose(s, user.getId()));
+            case "storming agg canvas" -> async(event, () -> storm.aggCanvas(s, user.getId(), str(event, "name")));
+            case "storming check rules" -> async(event, () -> storm.checkRules(s));
+            case "storming context add" -> async(event, () -> storm.contextAdd(s, user.getId(), str(event, "name"), str(event, "contains")));
+            case "storming export backlog" -> async(event, () -> storm.exportBacklog(s));
             default -> event.reply("不認得的指令。").setEphemeral(true).queue();
         }
     }
@@ -212,6 +212,8 @@ public class StormCommandListener extends ListenerAdapter {
                 String prefix = parts.length > 3 && "p".equals(parts[2]) ? "st:" + s.id + ":p:" + parts[3] + ":"
                         // a timeline question: only that question's two buttons go away
                         : parts.length > 5 && "tl".equals(parts[2]) && "q".equals(parts[4]) ? "st:" + s.id + ":tl:" + parts[3] + ":q:" + parts[5] + ":"
+                        // a flow path question: only that question's buttons go away
+                        : parts.length > 5 && "fl".equals(parts[2]) && "q".equals(parts[4]) ? "st:" + s.id + ":fl:" + parts[3] + ":q:" + parts[5] + ":"
                         // a canvas rule: only that rule's two buttons go away; a level keeps every button
                         : parts.length > 5 && "cv".equals(parts[2]) && "r".equals(parts[4]) ? "st:" + s.id + ":cv:" + parts[3] + ":r:" + parts[5] + ":"
                         : null;
@@ -248,22 +250,22 @@ public class StormCommandListener extends ListenerAdapter {
         });
     }
 
-    // ---------------- /storm start template suggestions ----------------
+    // ---------------- /storming start template suggestions ----------------
 
     @Override
     public void onCommandAutoCompleteInteraction(CommandAutoCompleteInteractionEvent event) {
         if (!"template".equals(event.getFocusedOption().getName())) return;
         String full = event.getFullCommandName();
-        if (!full.equals("storm start") && !full.equals("design start")) return;
+        if (!full.equals("storming start") && !full.equals("storming design start")) return;
         OptionMapping type = event.getOption("type");
-        Stage stage = full.equals("design start") ? Stage.DESIGN : StormOpening.parseType(type == null ? null : type.getAsString());
+        Stage stage = full.equals("storming design start") ? Stage.DESIGN : StormOpening.parseType(type == null ? null : type.getAsString());
         List<Command.Choice> choices = new ArrayList<>();
         for (StormTemplate t : StormTemplate.suggest(stage, event.getFocusedOption().getValue()))
             if (choices.size() < 25) choices.add(new Command.Choice(StormOpening.choiceName(t, stage == null), t.id));
         event.replyChoices(choices).queue();
     }
 
-    // ---------------- /storm join picker and the demo board menu ----------------
+    // ---------------- /storming join picker and the demo board menu ----------------
 
     @Override
     public void onStringSelectInteraction(StringSelectInteractionEvent event) {

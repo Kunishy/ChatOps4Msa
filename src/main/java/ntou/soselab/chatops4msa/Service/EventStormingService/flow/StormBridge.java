@@ -227,8 +227,8 @@ public final class StormBridge {
             sb.append("\n").append(g.number()).append(". ").append(g.name()).append("｜").append(counts(g, hasVotes));
             if (hasVotes && max > 0 && g.votes() == max) sb.append(" ← 票數最多");
         }
-        sb.append("\n").append(fromStoredTimeline ? "分段照上一場套用的 /timeline。"
-                : "上一場沒有套用 /timeline，這是我剛剛分的段，只是建議。");
+        sb.append("\n").append(fromStoredTimeline ? "分段照上一場套用的 /storming timeline arrange。"
+                : "上一場沒有套用 /storming timeline arrange，這是我剛剛分的段，只是建議。");
         if (!pickable(keptFocus, demoOnlyBoard))
             sb.append("\n主軸維持你寫的「").append(keptFocus).append("」。這場的白板是「").append(demoOnlyBoard)
                     .append("」，bot 只提供範例、不搬便利貼，所以不用選段。");

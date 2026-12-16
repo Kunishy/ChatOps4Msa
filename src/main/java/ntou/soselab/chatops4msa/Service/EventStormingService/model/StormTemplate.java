@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * The board a session works on, picked at /storm start. Each stage has one main board, which the bot
+ * The board a session works on, picked at /storming start. Each stage has one main board, which the bot
  * reads and asks about, and companion boards (canvases, maps, example mapping) for which the bot only
  * shows a demo image. The id is also the demo image name: resources/storming/demo/{id}.png.
  */

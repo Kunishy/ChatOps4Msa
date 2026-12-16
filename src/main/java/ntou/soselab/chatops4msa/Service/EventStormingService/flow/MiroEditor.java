@@ -139,6 +139,39 @@ public class MiroEditor {
         return id;
     }
 
+    /** A shape with text in it (a flow diagram node), lines given as plain text; undo deletes it. */
+    public String createNode(String token, String boardId, String frameId, String shape, String text, boolean boldFirstLine,
+                             String fill, String border, int fontSize, double x, double y, double width, double height) {
+        StringBuilder content = new StringBuilder();
+        String[] lines = text == null ? new String[0] : text.split("\n");
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i].replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+            content.append("<p>").append(i == 0 && boldFirstLine ? "<strong>" + line + "</strong>" : line).append("</p>");
+        }
+        String id = content.length() == 0
+                ? miro.createShape(token, boardId, frameId, shape, fill, border, x, y, width, height)
+                : miro.createShapeWithText(token, boardId, frameId, shape, content.toString(), fill, border, fontSize, x, y, width, height);
+        if (id != null) record("DELETE", id, null, null, null, null);
+        return id;
+    }
+
+    /** An arrow between two items; undo deletes it. */
+    public String createConnector(String token, String boardId, String fromId, String toId, String fromSide, String toSide, String caption) {
+        String id = miro.createConnector(token, boardId, fromId, toId, fromSide, toSide, caption);
+        if (id != null) record("DELETE_CONNECTOR", id, null, null, null, null);
+        return id;
+    }
+
+    /**
+     * Deletes an arrow the bot made earlier; undo draws it again (with a new id) between the same items, or
+     * between their re-created copies. Delete arrows before the items they join.
+     */
+    public void deleteConnector(String token, String boardId, String connectorId) {
+        JSONObject snapshot = miro.getConnector(token, boardId, connectorId);
+        miro.deleteConnector(token, boardId, connectorId);
+        record("RESTORE_CONNECTOR", connectorId, snapshot.toString(), null, null, null);
+    }
+
     /** Deletes a text or shape the bot made earlier; undo puts it back (with a new id). */
     public void deleteLabel(String token, String boardId, String itemId) {
         JSONObject snapshot = miro.getItem(token, boardId, itemId);
@@ -196,10 +229,15 @@ public class MiroEditor {
                         miro.updateFrame(token, boardId, id, f.getDouble("x"), f.getDouble("y"), f.getDouble("width"), f.getDouble("height"));
                     }
                     case "DELETE" -> miro.deleteItem(token, boardId, id);
+                    case "DELETE_CONNECTOR" -> miro.deleteConnector(token, boardId, id);
+                    case "RESTORE_CONNECTOR" -> {
+                        String created = miro.createConnectorFromSnapshot(token, boardId, new JSONObject(o.snapshot), remap);
+                        if (created != null) remap.put(o.stickyId, created);
+                    }
                     default -> problems.add("unknown undo op " + o.type);
                 }
             } catch (MiroClient.MiroApiException e) {
-                if (!("DELETE".equals(o.type) && e.getStatus() == 404)) problems.add(o.type + " " + o.stickyId + "：" + e.toUserMessage());
+                if (!(("DELETE".equals(o.type) || "DELETE_CONNECTOR".equals(o.type)) && e.getStatus() == 404)) problems.add(o.type + " " + o.stickyId + "：" + e.toUserMessage());
             }
         }
         return remap;

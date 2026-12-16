@@ -129,7 +129,7 @@ public class StormMessenger {
         }
     }
 
-    /** Used when /storm undo reverts a /storm close. */
+    /** Used when /storming undo reverts a /storming close. */
     public void unlock(Session session) {
         ThreadChannel t = thread(session);
         if (t == null) return;

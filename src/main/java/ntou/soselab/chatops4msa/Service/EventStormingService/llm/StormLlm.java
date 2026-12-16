@@ -460,6 +460,22 @@ public class StormLlm {
         }
     }
 
+    /**
+     * Paths of the Process Modelling flow diagram between the wall's events (e1.. in columns): arrows,
+     * diamonds, parallel bars and the paths the model is unsure of. check says what the caller will fix in it
+     * (null: nothing usable) and goes into the call log. Null when the LLM gave nothing usable.
+     */
+    public JSONObject draftFlow(Session session, String columns, String notes, java.util.function.Function<JSONObject, String> check) {
+        Map<String, String> values = ctx.base(session);
+        values.put("columns", columns);
+        values.put("notes", notes);
+        Raw raw = call(session, "flow", values);
+        if (raw == null) return null;
+        String summary = check.apply(raw.json);
+        raw.log(callLog, session, summary == null ? "unusable: no edges" : "ok: " + summary);
+        return summary == null ? null : raw.json;
+    }
+
     private Raw call(Session session, String task, Map<String, String> values) {
         PromptRegistry.Prompt prompt = prompts.get(task);
         String user = prompt.user(values);

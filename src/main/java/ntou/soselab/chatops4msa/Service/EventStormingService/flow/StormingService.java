@@ -36,9 +36,12 @@ public class StormingService {
     private final MiroClient miro;
     private final StormDesignService design;
     private final MiroEditor editor;
+    private final StormFlowService flow;
 
     public StormingService(StormStore store, BoardReader board, SimilarityService similarity, StormLlm llm,
-                           StormMessenger msg, MiroClient miro, StormDesignService design, MiroEditor editor) {
+                           StormMessenger msg, MiroClient miro, StormDesignService design, MiroEditor editor,
+                           StormFlowService flow) {
+        this.flow = flow;
         this.store = store;
         this.board = board;
         this.similarity = similarity;
@@ -124,6 +127,13 @@ public class StormingService {
         return design.exportBacklog(fresh(s));
     }
 
+    /** /storming uml: the wall as a UML activity diagram (Process Modelling). */
+    public synchronized String flowDraft(Session s, String actor) {
+        if (demoOnly(s) != null) return demoOnly(s);
+        if (s.stage != Stage.PROCESS) return "流程圖在 Process Modelling 畫；Big Picture 請用 /storming timeline arrange 排時間軸。";
+        return undoable(s, actor, "起草流程圖", live -> flow.draft(live, actor));
+    }
+
     public synchronized String timelineArrange(Session s, String actor) {
         if (demoOnly(s) != null) return demoOnly(s);
         return undoable(s, actor, "提出時間軸順序", live -> doTimelinePropose(live, actor));
@@ -155,7 +165,7 @@ public class StormingService {
     /** Reverts the newest action: the board first (newest change first), then the session. */
     public synchronized String undo(Session s, String actor) {
         Session live = fresh(s);
-        if (live.undo.isEmpty()) return "沒有可以還原的動作。（開場本身不能還原，不要的場次直接 /storm close。）";
+        if (live.undo.isEmpty()) return "沒有可以還原的動作。（開場本身不能還原，不要的場次直接 /storming close。）";
         UndoRecord r = live.undo.get(live.undo.size() - 1);
         if (!live.isFacilitator(actor) && !actor.equals(r.by)) return "只有主持人或做這個動作的人可以還原「" + r.label + "」。";
 
@@ -196,7 +206,7 @@ public class StormingService {
     public synchronized String history(Session s) {
         Session live = fresh(s);
         if (live.undo.isEmpty()) return "目前沒有可以還原的動作。";
-        StringBuilder sb = new StringBuilder("可以還原的動作（最新的在最上面；/storm undo 每次還原最上面那一個）：");
+        StringBuilder sb = new StringBuilder("可以還原的動作（最新的在最上面；/storming undo 每次還原最上面那一個）：");
         java.text.SimpleDateFormat time = new java.text.SimpleDateFormat("HH:mm");
         int n = 1;
         for (int i = live.undo.size() - 1; i >= 0 && n <= 15; i--, n++) {
@@ -295,6 +305,7 @@ public class StormingService {
             }
             case "end" -> "yes".equals(a3) ? "結束 Brainstorming" : "再等等";
             case "modeend" -> "結束模式投票";
+            case "next" -> "進入下一步";
             case "expand" -> "展開提醒";
             case "oi" -> "claim".equals(a4) ? "認領待辦" : "接受風險";
             case "riskall" -> "全部具名接受風險";
@@ -307,6 +318,7 @@ public class StormingService {
                 default -> "設計畫布先不畫";
             };
             case "tl" -> "cancel".equals(a4) ? "不套用時間軸" : "q".equals(a4) ? "回答時間軸的問題" : "套用時間軸";
+            case "fl" -> "q".equals(a4) ? "回答流程圖的路徑" : "apply".equals(a4) ? "把流程圖畫到白板" : "流程圖先不畫";
             case "bf" -> "move".equals(a3) ? "把第 " + a4 + " 段搬到白板" : "skip".equals(a3) ? "先不搬" : "自己寫主軸";
             case "recheck" -> "重新檢查";
             default -> "按鈕 " + action;
@@ -314,12 +326,12 @@ public class StormingService {
     }
 
     // =====================================================================
-    // timeline (/timeline arrange, and on entering 排時間軸)
+    // timeline (/storming timeline arrange, and on entering 排時間軸)
     // =====================================================================
 
     private String doTimelinePropose(Session s, String actor) {
         Role role = s.roleOf(actor);
-        if (role == null || role == Role.OBSERVER) return "請先 /storm join 再排時間軸。";
+        if (role == null || role == Role.OBSERVER) return "請先 /storming join 再排時間軸。";
         return proposeTimeline(s);
     }
 
@@ -339,7 +351,7 @@ public class StormingService {
         List<Sticky> others = StormRules.byX(snap.stickies().stream()
                 .filter(x -> x.type != StickyType.EVENT && eventFrames.contains(String.valueOf(x.parentFrameId))).toList());
         TimelinePlan plan = llm.planTimeline(s, events, others);
-        if (plan == null) return "這次沒有切出時間軸（LLM 沒有回傳可用的結果），可以用 /timeline arrange 再試一次。";
+        if (plan == null) return "這次沒有切出時間軸（LLM 沒有回傳可用的結果），可以用 /storming timeline arrange 再試一次。";
         List<Sticky> seen = new ArrayList<>(events);
         seen.addAll(others);
         s.proposals.stream().filter(x -> "TIMELINE".equals(x.kind) && !x.resolved).forEach(x -> x.resolved = true);
@@ -361,7 +373,7 @@ public class StormingService {
         Proposal p = proposal(s, "TIMELINE", null, plan.eventIdsInOrder(), planJson, 0);
         p.messageId = "posted";
         String text = (header == null ? "" : header + "\n\n") + TimelineLayout.proposalText(plan, snap.stickies(), layout, s.mode)
-                + "\n套用後可以用 /storm undo 還原。";
+                + "\n套用後可以用 /storming undo 還原。";
         List<net.dv8tion.jda.api.interactions.components.ActionRow> rows = new ArrayList<>();
         int n = plan.phases().size();
         if (n > 1) {
@@ -448,7 +460,7 @@ public class StormingService {
     /** Someone answered a question: which of two phases an event belongs to. Anyone who joined may answer. */
     private ButtonResult answerTimelineQuestion(Session s, Proposal p, String actor, String actorName, int i, int phase) {
         Role role = s.roleOf(actor);
-        if (role == null || role == Role.OBSERVER) return ButtonResult.reply("請先 /storm join 再回答。");
+        if (role == null || role == Role.OBSERVER) return ButtonResult.reply("請先 /storming join 再回答。");
         TimelinePlan plan = TimelinePlan.fromJson(p.text);
         if (i < 0 || i >= plan.questions().size() || phase < 0 || phase >= plan.phases().size()) return ButtonResult.reply("這題已經失效。");
         BoardSnapshot snap = snap(s);
@@ -462,7 +474,7 @@ public class StormingService {
     /**
      * Moves the stickies to the proposed layout, computed again from the board as it is now (stickies that were
      * deleted are skipped, new ones go under the timeline), then puts the phase titles and the lines between
-     * phases on the board (replacing the ones from an earlier /timeline). Grows the frame first when needed;
+     * phases on the board (replacing the ones from an earlier /storming timeline arrange). Grows the frame first when needed;
      * all of it is undoable.
      */
     private String applyTimeline(Session s, Proposal p, String actor) {
@@ -527,7 +539,7 @@ public class StormingService {
                 + (layout.gone().isEmpty() ? "" : "\n有 " + layout.gone().size() + " 張提案裡的事件已經不在白板上")
                 + (failed.isEmpty() ? "" : "\n有 " + failed.size() + " 張移動失敗：" + String.join("、", failed))
                 + (labelsFailed == 0 ? "" : "\n有 " + labelsFailed + " 個段名或分隔線沒有放上去")
-                + "\n要還原可以用 /storm undo。";
+                + "\n要還原可以用 /storming undo。";
         msg.post(s, note);
         return note;
     }
@@ -565,6 +577,7 @@ public class StormingService {
                 "source", s.sourceVersionId == null ? "" : s.sourceVersionId));
         postOpening(s, src.orElse(null));
         src.filter(v -> stage == Stage.PROCESS && v.stage == Stage.BIG_PICTURE).ifPresent(v -> offerSegments(s, v));
+        postNextButton(s);
         return s;
     }
 
@@ -582,7 +595,7 @@ public class StormingService {
             storeSegments(s.id, v, v.timeline, true);
             return;
         }
-        msg.post(s, "上一場沒有套用 /timeline，我先把它分段，大約需要半分鐘。");
+        msg.post(s, "上一場沒有套用 /storming timeline arrange，我先把它分段，大約需要半分鐘。");
         java.util.concurrent.CompletableFuture.runAsync(() -> {
             String json = null;
             try {
@@ -647,7 +660,7 @@ public class StormingService {
     public synchronized String pickSegment(Session s, String actor, int number) {
         Session live = fresh(s);
         if (!live.isFacilitator(actor)) return "由主持人選這場要拉近哪一段。";
-        if (live.workFrameId != null) return "已經搬過一段了；要換一段的話，先用 /storm undo 收回。";
+        if (live.workFrameId != null) return "已經搬過一段了；要換一段的話，先用 /storming undo 收回。";
         return undoable(live, actor, "選第 " + number + " 段", x -> doPick(x, actor, number));
     }
 
@@ -675,7 +688,7 @@ public class StormingService {
     /** Makes the frame and copies the segment's stickies into it; all of it is one undoable action. */
     private ButtonResult moveSegment(Session s, String actor, int number) {
         if (!s.isFacilitator(actor)) return ButtonResult.reply("由主持人決定要不要搬。");
-        if (s.workFrameId != null) return ButtonResult.reply("已經搬過一段了；要換一段的話，先用 /storm undo 收回。");
+        if (s.workFrameId != null) return ButtonResult.reply("已經搬過一段了；要換一段的話，先用 /storming undo 收回。");
         if (s.pickedSegment != number) return ButtonResult.reply("這不是目前選的那一段，請從選單重新選。");
         StormBridge.Segment g = segment(s, number).orElse(null);
         if (g == null) return ButtonResult.reply("找不到上一場的這一段。");
@@ -709,7 +722,8 @@ public class StormingService {
         decide(s, "BRING_SEGMENT", made, g.number() + ". " + g.name() + "：" + made.size() + " 張", null, actor);
         msg.post(s, "已搬好：白板框「" + layout.title() + "」，" + made.size() + " 張"
                 + (failed.isEmpty() ? "" : "；有 " + failed.size() + " 張沒建成功：" + String.join("、", failed))
-                + "。\n這場之後我只讀這個白板框裡的便利貼。要收回可以用 /storm undo。");
+                + "。\n這場之後我只讀這個白板框裡的便利貼。要收回可以用 /storming undo。"
+                + "\n補上指令、人員和 Policy 之後，到「流程圖」那一步我會把這面牆整理成流程圖；想先看骨架可以隨時用 /storming uml。");
         store.save(s);
         return new ButtonResult("已搬好。", "→ 主持人搬到白板了", true, null);
     }
@@ -762,7 +776,7 @@ public class StormingService {
         return t.readsBoard ? null : "這場的白板是「" + t.label + "」，bot 目前只提供範例，不讀這種白板。";
     }
 
-    /** Board members for the /storm join picker: [miroUserId, name]. */
+    /** Board members for the /storming join picker: [miroUserId, name]. */
     public List<String[]> boardMembers(Session s) {
         String token = board.token(s);
         List<String[]> out = new ArrayList<>();
@@ -808,7 +822,7 @@ public class StormingService {
             if (err != null) return err;
         }
         Step next = s.step.next();
-        if (next == null) return "這是最後一步了，請用 /storm close 結束。";
+        if (next == null) return "這是最後一步了，請用 /storming close 結束。";
         s.step = next;
         s.stepStartedAt = System.currentTimeMillis();
         store.save(s);
@@ -821,7 +835,22 @@ public class StormingService {
             msg.post(s, "這一步的檢查沒跑完：" + e.getMessage());
             System.out.println("[Storm] enterStep failed: " + e);
         }
+        postNextButton(s);
         return "已進入「" + next.label + "」。";
+    }
+
+    /**
+     * The facilitator's way forward, posted after each step's own messages: [下一步：…] carries the step it
+     * leads to, so a button left on an older message does nothing once the session has moved on.
+     */
+    private void postNextButton(Session s) {
+        Step next = s.step.next();
+        if (next == null) {
+            msg.post(s, "這是最後一步。做完後主持人用 /storming close 結束並鎖定。");
+            return;
+        }
+        msg.post(s, "這一步做完後，主持人按下面的按鈕往下走。",
+                List.of(Button.primary(id(s, "next", next.name()), "下一步：" + next.label)));
     }
 
     private String finalizeMode(Session s, String actor) {
@@ -859,7 +888,7 @@ public class StormingService {
                 msg.post(s, "還有 " + pending + " 則提問沒有回答。可以回去回答，或由主持人／領域專家一次具名接受風險。",
                         List.of(Button.secondary(id(s, "riskall"), "全部具名接受風險")));
             store.log(s.id, actor, "storm_close_blocked", Map.of("unowned", unowned.size(), "pending", pending));
-            return "還有 " + (unowned.size() + pending) + " 項未處理，處理完再 /storm close。";
+            return "還有 " + (unowned.size() + pending) + " 項未處理，處理完再 /storming close。";
         }
         finish(s, actor);
         return "已結束並鎖定。";
@@ -884,6 +913,7 @@ public class StormingService {
         v.groups = s.groups;
         v.contexts = s.contexts;
         v.canvases = s.canvases;
+        v.flows = s.flows;
         v.deferredQuestions = s.deferredQuestions;
         v.timeline = s.timeline;
         v.votes = new LinkedHashMap<>(voteCounts(s));
@@ -922,7 +952,7 @@ public class StormingService {
     }
 
     private String doHotspotAdd(Session s, String actor, String text, String ownerId, String due) {
-        if (s.roleOf(actor) == null || s.roleOf(actor) == Role.OBSERVER) return "請先 /storm join 再新增 Hot Spot。";
+        if (s.roleOf(actor) == null || s.roleOf(actor) == Role.OBSERVER) return "請先 /storming join 再新增 Hot Spot。";
         OpenItem o = new OpenItem();
         o.id = UUID.randomUUID().toString().substring(0, 6);
         o.kind = "HOTSPOT";
@@ -981,7 +1011,8 @@ public class StormingService {
             case SD_AGGREGATES -> design.propose(s, null);
             case SD_RULES -> design.checkRules(s, true);
             case SD_CANVAS -> design.canvas(s, null, null);
-            case SD_CONTEXTS -> msg.post(s, "請用 `/context add name:<名稱> contains:<Aggregate 名稱，用逗號分隔>` 劃出 Bounded Context。");
+            case PM_FLOW -> flow.draft(s, null);
+            case SD_CONTEXTS -> msg.post(s, "請用 `/storming context add name:<名稱> contains:<Aggregate 名稱，用逗號分隔>` 劃出 Bounded Context。");
             case SD_EXPORT -> design.exportBacklog(s);
             default -> {
             }
@@ -1195,7 +1226,7 @@ public class StormingService {
         releaseLater(s, "question", snap);
         List<String> pivotal = pivotalTexts(s, snap);
         if (!pivotal.isEmpty())
-            msg.post(s, "關鍵事件在切時間軸時已經決定了：" + String.join("、", pivotal) + "（白板上分隔線前的那張）。要改切法可以 /timeline arrange 重排。");
+            msg.post(s, "關鍵事件在切時間軸時已經決定了：" + String.join("、", pivotal) + "（白板上分隔線前的那張）。要改切法可以 /storming timeline arrange 重排。");
         else if (s.mode == Mode.NOVICE) msg.post(s, "哪幾個事件改變了流程的走向？請在那幾張事件旁標上「關鍵事件」。");
         store.save(s);
     }
@@ -1285,12 +1316,20 @@ public class StormingService {
         Role role = s.roleOf(actor);
         if (!"mode".equals(action) && !"vote".equals(action) && (role == null || role == Role.OBSERVER)
                 && !"grp".equals(action))
-            return ButtonResult.reply("請先 /storm join 加入這一場。");
+            return ButtonResult.reply("請先 /storming join 加入這一場。");
         switch (action) {
+            case "next" -> {
+                if (!s.isFacilitator(actor)) return ButtonResult.reply("只有主持人可以進入下一步。");
+                Step expected = s.step.next();
+                if (s.step == Step.CLOSED || expected == null || parts.length < 4 || !expected.name().equals(parts[3]))
+                    return new ButtonResult("這個按鈕已經過期，現在在「" + s.step.label + "」。", null, true, null);
+                String r = doNext(s, actor);
+                return r.startsWith("已進入") ? ButtonResult.done("→ 主持人進入「" + expected.label + "」") : ButtonResult.reply(r);
+            }
             case "modeend" -> {
                 if (!s.isFacilitator(actor)) return ButtonResult.reply("由主持人結束投票。");
                 if (s.decisions.stream().anyMatch(d -> "MODE".equals(d.type)))
-                    return ButtonResult.reply("模式已經決定了（" + (s.mode == Mode.NOVICE ? "新手" : "熟悉") + "）。要改的話可以 /storm undo。");
+                    return ButtonResult.reply("模式已經決定了（" + (s.mode == Mode.NOVICE ? "新手" : "熟悉") + "）。要改的話可以 /storming undo。");
                 String err = finalizeMode(s, actor);
                 if (err != null) return ButtonResult.reply(err);
                 return ButtonResult.done("→ 投票結束：這場用" + (s.mode == Mode.NOVICE ? "新手" : "熟悉") + "模式");
@@ -1380,6 +1419,9 @@ public class StormingService {
             }
             case "cv" -> {
                 return design.onCanvasButton(s, actor, actorName, parts);
+            }
+            case "fl" -> {
+                return flow.onButton(s, actor, actorName, parts);
             }
             case "tl" -> {
                 Proposal p = s.proposals.stream().filter(x -> x.id.equals(parts[3]) && "TIMELINE".equals(x.kind)).findFirst().orElse(null);

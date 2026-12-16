@@ -20,7 +20,7 @@ public final class StormOpening {
 
     private static final String NUMBERS = "①②③④⑤⑥⑦⑧⑨⑩";
 
-    /** /storm start type option value → stage; null when missing or unknown. */
+    /** /storming start type option value → stage; null when missing or unknown. */
     public static Stage parseType(String value) {
         if (value == null) return null;
         return switch (value.trim()) {
@@ -74,14 +74,14 @@ public final class StormOpening {
         sb.append("最後會得到：").append(output(s.stage)).append("\n");
         sb.append("會走的步驟：").append(steps(s.stage)).append("\n");
         sb.append("白板：").append(t.label).append("（範例在下一則）");
-        if (!t.readsBoard) sb.append("。這種白板 bot 目前只提供範例，不讀白板、也不提問；主持人照樣用 `/storm next` 走步驟。");
+        if (!t.readsBoard) sb.append("。這種白板 bot 目前只提供範例，不讀白板、也不提問；主持人照樣按［下一步］走步驟。");
         sb.append("\n");
         sb.append("主軸：").append(s.focus == null || s.focus.isBlank() ? "（未提供，這場不檢查超出範圍）" : s.focus).append("\n");
         if (t.readsBoard)
             sb.append("規則：大家在 Miro 上貼便利貼；各自發想時我只記錄、不說話；我只提問，不會自己改白板，所有修改都由你們決定。\n");
         else
             sb.append("規則：大家在 Miro 上照範例填；我負責帶步驟和做紀錄。\n");
-        sb.append("請每個人先 `/storm join`。主持人用 `/storm next` 進入下一步，用 `/storm close` 結束。");
+        sb.append("請每個人先 `/storming join`。每一步做完，主持人按［下一步］往下走；最後用 `/storming close` 結束。");
         return sb.toString();
     }
 

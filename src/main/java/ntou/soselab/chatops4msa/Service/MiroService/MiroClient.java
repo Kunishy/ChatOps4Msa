@@ -14,6 +14,7 @@ import org.springframework.web.client.RestTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Thin wrapper around the Miro REST API v2. Every call uses the token passed in,
@@ -117,7 +118,7 @@ public class MiroClient {
     }
 
     /**
-     * Members of a board, used by /storm join so each person can say which Miro account is theirs.
+     * Members of a board, used by /storming join so each person can say which Miro account is theirs.
      */
     public JSONArray listBoardMembers(String token, String boardId) {
         String body = send(token, HttpMethod.GET, BASE_URL + "/boards/" + boardId + "/members?limit=50", null);
@@ -246,10 +247,79 @@ public class MiroClient {
         }
         if ("shape".equals(type)) {
             String fill = style == null ? "#1a1a1a" : style.optString("fillColor", "#1a1a1a");
-            return createShape(token, boardId, frameId, data == null ? "rectangle" : data.optString("shape", "rectangle"), fill,
-                    style == null ? fill : style.optString("borderColor", fill), x, y, width, geometry == null ? 100 : geometry.optDouble("height", 100));
+            String shape = data == null ? "rectangle" : data.optString("shape", "rectangle");
+            double height = geometry == null ? 100 : geometry.optDouble("height", 100);
+            String content = data == null ? "" : data.optString("content", "");
+            if (!content.isBlank()) {
+                int fontSize = 16;
+                try {
+                    fontSize = (int) Double.parseDouble(style == null ? "16" : style.optString("fontSize", "16"));
+                } catch (NumberFormatException ignored) {
+                }
+                return createShapeWithText(token, boardId, frameId, shape, content, fill,
+                        style == null ? fill : style.optString("borderColor", fill), fontSize, x, y, width, height);
+            }
+            return createShape(token, boardId, frameId, shape, fill,
+                    style == null ? fill : style.optString("borderColor", fill), x, y, width, height);
         }
         return null;
+    }
+
+    /**
+     * A shape with text in it (content may hold &lt;p&gt; and &lt;strong&gt;), centered; position as in
+     * {@link #createText}. Returns the new id.
+     */
+    public String createShapeWithText(String token, String boardId, String frameId, String shape, String content, String fillColor,
+                                      String borderColor, int fontSize, double x, double y, double width, double height) {
+        JSONObject payload = new JSONObject()
+                .put("data", new JSONObject().put("shape", shape).put("content", content))
+                .put("style", new JSONObject().put("fillColor", fillColor).put("fillOpacity", "1.0").put("borderColor", borderColor)
+                        .put("borderWidth", "2").put("fontSize", String.valueOf(fontSize)).put("textAlign", "center")
+                        .put("textAlignVertical", "middle").put("color", "#1a1a1a"))
+                .put("position", new JSONObject().put("x", x).put("y", y))
+                .put("geometry", new JSONObject().put("width", width).put("height", height));
+        if (frameId != null) payload.put("parent", new JSONObject().put("id", frameId));
+        String body = send(token, HttpMethod.POST, BASE_URL + "/boards/" + boardId + "/shapes", payload.toString());
+        return new JSONObject(body).optString("id", null);
+    }
+
+    /**
+     * An arrow from one item to another, drawn with right angles; fromSide and toSide are where it leaves and
+     * enters (auto, top, right, bottom, left). caption may be null. Returns the new id.
+     */
+    public String createConnector(String token, String boardId, String fromId, String toId, String fromSide, String toSide, String caption) {
+        JSONObject payload = new JSONObject()
+                .put("startItem", new JSONObject().put("id", fromId).put("snapTo", fromSide))
+                .put("endItem", new JSONObject().put("id", toId).put("snapTo", toSide))
+                .put("shape", "elbowed")
+                .put("style", new JSONObject().put("endStrokeCap", "stealth").put("strokeColor", "#424242").put("strokeWidth", "2"));
+        if (caption != null && !caption.isBlank())
+            payload.put("captions", new JSONArray().put(new JSONObject().put("content", caption)));
+        String body = send(token, HttpMethod.POST, BASE_URL + "/boards/" + boardId + "/connectors", payload.toString());
+        return new JSONObject(body).optString("id", null);
+    }
+
+    public JSONObject getConnector(String token, String boardId, String connectorId) {
+        return new JSONObject(send(token, HttpMethod.GET, BASE_URL + "/boards/" + boardId + "/connectors/" + connectorId, null));
+    }
+
+    public void deleteConnector(String token, String boardId, String connectorId) {
+        send(token, HttpMethod.DELETE, BASE_URL + "/boards/" + boardId + "/connectors/" + connectorId, null);
+    }
+
+    /**
+     * Re-creates a connector from a {@link #getConnector} snapshot; its ends are looked up in remap first (the
+     * items it joined may have been re-created with new ids). Returns the new id.
+     */
+    public String createConnectorFromSnapshot(String token, String boardId, JSONObject snapshot, Map<String, String> remap) {
+        JSONObject start = snapshot.optJSONObject("startItem"), end = snapshot.optJSONObject("endItem");
+        if (start == null || end == null) return null;
+        String from = remap.getOrDefault(start.optString("id"), start.optString("id"));
+        String to = remap.getOrDefault(end.optString("id"), end.optString("id"));
+        String caption = null;
+        JSONArray captions = snapshot.optJSONArray("captions");
+        if (captions != null && !captions.isEmpty()) caption = captions.getJSONObject(0).optString("content", null);
+        return createConnector(token, boardId, from, to, start.optString("snapTo", "auto"), end.optString("snapTo", "auto"), caption);
     }
 
     /**

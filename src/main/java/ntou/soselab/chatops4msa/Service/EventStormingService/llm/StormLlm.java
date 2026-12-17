@@ -7,13 +7,13 @@ import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Se
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Sticky;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.StickyType;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Transition;
+import ntou.soselab.chatops4msa.Service.EventStormingService.llm.LlmRunner.Raw;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The Storming LLM toolkit. Each function returns proposals or questions only; it never posts to
@@ -23,21 +23,18 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class StormLlm {
 
-    private final StormLlmClient client;
-    private final PromptRegistry prompts;
     private final StormContextBuilder ctx;
     private final LlmCallLog callLog;
     private final OutputValidator validator;
     private final double minConfidence;
-    private final Map<String, String> cache = new ConcurrentHashMap<>();
+    private final LlmRunner runner;
 
     public StormLlm(StormLlmClient client, PromptRegistry prompts, StormContextBuilder ctx,
                     LlmCallLog callLog, OutputValidator validator, Environment env) {
-        this.client = client;
-        this.prompts = prompts;
         this.ctx = ctx;
         this.callLog = callLog;
         this.validator = validator;
+        this.runner = new LlmRunner(client, prompts, callLog);
         // provisional, to be set from E1 data; applied here in code, not in the prompt
         this.minConfidence = Double.parseDouble(env.getProperty("storming.llm.min-confidence", "0.6"));
     }
@@ -445,21 +442,6 @@ public class StormLlm {
 
     // ---------- plumbing ----------
 
-    private static final class Raw {
-        PromptRegistry.Prompt prompt;
-        String model;
-        String inputHash;
-        String content;
-        JSONObject json;
-        long millis;
-        int tokens;
-        boolean cached;
-
-        void log(LlmCallLog log, Session session, String validation) {
-            log.write(session.id, prompt, model, inputHash, content, millis, tokens, cached, validation);
-        }
-    }
-
     /**
      * Paths of the Process Modelling flow diagram between the wall's events (e1.. in columns): arrows,
      * diamonds, parallel bars and the paths the model is unsure of. check says what the caller will fix in it
@@ -477,33 +459,7 @@ public class StormLlm {
     }
 
     private Raw call(Session session, String task, Map<String, String> values) {
-        PromptRegistry.Prompt prompt = prompts.get(task);
-        String user = prompt.user(values);
-        Raw raw = new Raw();
-        raw.prompt = prompt;
-        raw.model = client.model();
-        raw.inputHash = PromptRegistry.sha256(prompt.hash() + "|" + raw.model + "|" + user).substring(0, 16);
-        try {
-            String cachedContent = cache.get(raw.inputHash);
-            if (cachedContent != null) {
-                raw.content = cachedContent;
-                raw.cached = true;
-            } else {
-                StormLlmClient.Result r = client.chatJson(prompt.system(), user);
-                raw.content = r.content();
-                raw.millis = r.millis();
-                raw.tokens = r.tokens();
-            }
-            raw.json = new JSONObject(raw.content);
-            if (!raw.cached) cache.put(raw.inputHash, raw.content);
-            return raw;
-        } catch (Exception e) {
-            raw.content = raw.content == null ? "" : raw.content;
-            callLog.write(session.id, prompt, raw.model, raw.inputHash, raw.content, raw.millis, raw.tokens, raw.cached,
-                    "error: " + e.getClass().getSimpleName());
-            System.out.println("[Storm] LLM task " + task + " failed: " + e.getClass().getSimpleName());
-            return null;
-        }
+        return runner.call(session.id, task, values);
     }
 
     private static Set<String> ids(Collection<Sticky> stickies) {

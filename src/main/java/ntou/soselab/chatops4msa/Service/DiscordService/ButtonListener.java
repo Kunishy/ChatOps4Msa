@@ -66,6 +66,9 @@ public class ButtonListener extends ListenerAdapter {
             for (Role role : member.getRoles()) {
                 roleNameList.add(role.getName());
             }
+        } else {
+            // pressed in a private message: no member there, so use the person's roles in the server
+            roleNameList.addAll(jdaService.roleNamesInGuild(tester));
         }
         System.out.println("[User Role] " + roleNameList);
 
@@ -74,6 +77,9 @@ public class ButtonListener extends ListenerAdapter {
 
         // perform the capability
         List<String> intentNameList = new ArrayList<>();
+        // started in a private message: the output goes back there instead of the ChatOps channel
+        ReplyChannel.set(event.isFromGuild() ? null : event.getChannel());
+        UserContextHolder.setUserId(testerId);
         try {
             for (IntentAndEntity intentAndEntity : performedCapabilityList) {
                 String intentName = intentAndEntity.getIntentName();
@@ -95,6 +101,9 @@ public class ButtonListener extends ListenerAdapter {
             String errorMessage = "[ERROR] " + e.getLocalizedMessage();
             System.out.println(errorMessage);
             jdaService.sendChatOpsChannelErrorMessage(errorMessage);
+        } finally {
+            ReplyChannel.clear();
+            UserContextHolder.clear();
         }
 
         // generate the question for next capability (top of the stack)

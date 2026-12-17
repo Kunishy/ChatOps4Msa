@@ -61,6 +61,6 @@ public class CommandToolkit extends ToolkitFunction {
     }
 
     private static void executeInBackground(Runnable task) {
-        Executors.newSingleThreadExecutor().execute(task);
+        Executors.newSingleThreadExecutor().execute(ntou.soselab.chatops4msa.Service.DiscordService.ReplyChannel.carry(task));
     }
 }

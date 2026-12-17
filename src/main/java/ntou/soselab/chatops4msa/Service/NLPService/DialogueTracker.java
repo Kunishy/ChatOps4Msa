@@ -132,6 +132,20 @@ public class DialogueTracker {
         System.out.println("[DEBUG] Waiting for " + user.getName() + " to click the button.");
     }
 
+    /**
+     * The capability still waiting for this user to give a missing value (not expired, not ready to perform), or
+     * null. Lets a private message that answers its question go back to ChatOps.
+     */
+    public String waitingCapability(String userId) {
+        User user = activeUserMap.get(userId);
+        if (user == null) return null;
+        IntentAndEntity top = user.getTopIntentAndEntity();
+        if (top == null || top.canPerform()) return null;
+        Long expires = top.getExpiredTimestamp();
+        if (expires != null && System.currentTimeMillis() > expires) return null;
+        return top.getIntentName();
+    }
+
     public boolean isWaitingTester(String testerId) {
         return waitingButtonTesterList.contains(testerId);
     }

@@ -2,6 +2,7 @@ package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
 
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader;
 import ntou.soselab.chatops4msa.Service.EventStormingService.check.SimilarityService;
+import ntou.soselab.chatops4msa.Service.EventStormingService.llm.PrivateChatLlm;
 import ntou.soselab.chatops4msa.Service.EventStormingService.llm.StormLlm;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.*;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormTemplate;
@@ -26,6 +27,7 @@ import java.util.*;
  *   <li>{@link StormFlowService}: the UML activity diagram; {@link StormDesignService}: Software Design</li>
  *   <li>{@link SessionClosing}: open items, closing and locking a version</li>
  *   <li>{@link SessionUndo}: undo and history</li>
+ *   <li>{@link PrivateChat}: private messages to the bot (status, private answers, concerns raised without a name)</li>
  * </ul>
  * The bot records, checks, asks and proposes; people decide.
  */
@@ -42,10 +44,11 @@ public class StormingService {
     private final SessionClosing closing;
     private final StormDesignService design;
     private final StormFlowService flow;
+    private final PrivateChat chat;
 
     public StormingService(StormStore store, BoardReader board, SimilarityService similarity, StormLlm llm,
                            StormMessenger msg, MiroClient miro, StormDesignService design, MiroEditor editor,
-                           StormFlowService flow) {
+                           StormFlowService flow, PrivateChatLlm privateLlm) {
         StormKit kit = new StormKit(store, board, msg);
         this.store = store;
         this.design = design;
@@ -57,6 +60,7 @@ public class StormingService {
         this.segments = new SegmentPicker(kit, llm, editor, this);
         this.steps = new StepRunner(kit, llm, setup, questions, timeline, design, flow);
         this.closing = new SessionClosing(kit, llm, editor);
+        this.chat = new PrivateChat(kit, privateLlm, editor, this);
     }
 
     // =====================================================================
@@ -178,6 +182,30 @@ public class StormingService {
     }
 
     // =====================================================================
+    // private messages to the bot
+    // =====================================================================
+
+    /** The newest open session this person joined or runs, if any. */
+    public synchronized Optional<Session> privateSession(String discordId) {
+        return PrivateChat.sessionsOf(store.active(), discordId).stream().findFirst();
+    }
+
+    /** Where this person's newest open session is and what waits for them; no LLM. */
+    public synchronized String privateStatus(String discordId) {
+        return chat.status(discordId);
+    }
+
+    /** A private answer about the method or this person's session. Calls the LLM without holding the lock. */
+    public ChatReply privateAnswer(String discordId, String question) {
+        return chat.answer(discordId, question);
+    }
+
+    /** A draft Hot Spot to raise without a name, with the buttons that post or drop it. Calls the LLM without the lock. */
+    public ChatReply privateConcern(String discordId, String text) {
+        return chat.concern(discordId, text);
+    }
+
+    // =====================================================================
     // undo
     // =====================================================================
 
@@ -200,7 +228,9 @@ public class StormingService {
         Session live = store.byId(s.id).orElse(s);
         // toggles are their own undo: pressing again takes the vote back
         if (b.isToggle()) return route(live, actor, actorName, b);
-        return undo.undoable(live, actor, undoLabel(live, b), x -> route(x, actor, actorName, b));
+        // a Hot Spot raised without a name: its undo record does not say who (only the facilitator can undo it)
+        String by = b.is("anon") ? null : actor;
+        return undo.undoable(live, by, undoLabel(live, b), x -> route(x, actor, actorName, b));
     }
 
     /** A form opened by a button (stm:...); parts is its id split at ':'. */
@@ -236,6 +266,7 @@ public class StormingService {
             case "cv" -> design.onCanvasButton(s, actor, actorName, b);
             case "oi" -> closing.onOpenItem(s, actor, actorName, b);
             case "riskall" -> closing.acceptAllRisks(s, actor, actorName);
+            case "anon" -> chat.onAnon(s, actor, b);
             default -> ButtonResult.reply("這個按鈕已失效。");
         };
     }
@@ -267,6 +298,7 @@ public class StormingService {
             case "fl" -> "q".equals(a1) ? "回答流程圖的路徑" : "apply".equals(a1) ? "把流程圖畫到白板" : "流程圖先不畫";
             case "bf" -> "move".equals(a0) ? "把第 " + a1 + " 段搬到白板" : "skip".equals(a0) ? "先不搬" : "自己寫主軸";
             case "recheck" -> "重新檢查";
+            case "anon" -> "post".equals(a1) ? "不具名的 Hot Spot" : "不貼不具名的 Hot Spot";
             default -> "按鈕 " + b.action();
         };
     }

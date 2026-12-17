@@ -102,7 +102,7 @@ class SessionUndo {
         int n = 1;
         for (int i = live.undo.size() - 1; i >= 0 && n <= 15; i--, n++) {
             UndoRecord r = live.undo.get(i);
-            sb.append("\n").append(n).append(". ").append(r.label).append(" — <@").append(r.by).append("> ")
+            sb.append("\n").append(n).append(". ").append(r.label).append(" — ").append(r.by == null ? "不具名" : "<@" + r.by + ">").append(" ")
                     .append(time.format(new Date(r.at)));
         }
         return sb.toString();

@@ -84,6 +84,16 @@ public class SlashCommandListener extends ListenerAdapter {
             event.reply("got it\n").queue();
         }
 
+        // started in a private message: the output goes back there instead of the ChatOps channel
+        ReplyChannel.set(event.isFromGuild() ? null : event.getChannel());
+        try {
+            perform(event);
+        } finally {
+            ReplyChannel.clear();
+        }
+    }
+
+    private void perform(SlashCommandInteractionEvent event) {
         // print time
         System.out.println("[Time] " + new Date());
 
@@ -128,6 +138,9 @@ public class SlashCommandListener extends ListenerAdapter {
             for (Role role : member.getRoles()) {
                 roleNameList.add(role.getName());
             }
+        } else {
+            // typed in a private message: no member there, so use the person's roles in the server
+            roleNameList.addAll(jdaService.roleNamesInGuild(event.getUser()));
         }
         System.out.println("[User Role] " + roleNameList);
         String userId = event.getUser().getId();  // 取出 Discord userId

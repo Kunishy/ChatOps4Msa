@@ -1,5 +1,6 @@
 package ntou.soselab.chatops4msa.Entity.ToolkitFunction;
 
+import ntou.soselab.chatops4msa.Service.DiscordService.ReplyChannel;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -183,7 +184,7 @@ public class ListToolkit extends ToolkitFunction {
         for (int i = 0; i < listObj.size(); i++) {
             String element = listObj.get(i);
             int finalIndex = i;
-            executorService.submit(() -> {
+            executorService.submit(ReplyChannel.carry(() -> {
                 // put the element from async list
                 localVariableMap.put(element_name, element);
                 // invoke all the todo_function
@@ -198,7 +199,7 @@ public class ListToolkit extends ToolkitFunction {
                 } catch (ToolkitFunctionException e) {
                     jdaService.sendChatOpsChannelErrorMessage("[ERROR] " + e.getLocalizedMessage() + " (" + element + ")");
                 }
-            });
+            }));
         }
         executorService.shutdown();
 
@@ -239,7 +240,7 @@ public class ListToolkit extends ToolkitFunction {
                 return null;
             }).collect(Collectors.toList());
             // 並行處理
-            List<Future<Void>> futures = executorService.invokeAll(callables);
+            List<Future<Void>> futures = executorService.invokeAll(callables.stream().map(ReplyChannel::carry).toList());
             // 等待所有任務完成
             for (Future<Void> future : futures) {
                 try {

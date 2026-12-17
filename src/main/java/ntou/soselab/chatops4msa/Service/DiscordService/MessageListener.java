@@ -18,19 +18,27 @@ public class MessageListener extends ListenerAdapter {
     private final String GUILD_ID;
     private final String CHATOPS_CHANNEL_ID;
     private final DialogueTracker dialogueTracker;
+    private final DirectMessageRouter directMessages;
 
     @Lazy
     @Autowired
-    public MessageListener(Environment env, DialogueTracker dialogueTracker) {
+    public MessageListener(Environment env, DialogueTracker dialogueTracker, DirectMessageRouter directMessages) {
         this.BOT_ID = env.getProperty("discord.application.id");
         this.GUILD_ID = env.getProperty("discord.guild.id");
         this.CHATOPS_CHANNEL_ID = env.getProperty("discord.channel.chatops.id");
         this.dialogueTracker = dialogueTracker;
+        this.directMessages = directMessages;
     }
 
     @Override
     public void onMessageReceived(MessageReceivedEvent event) {
         if (event.getAuthor().isBot()) return;
+
+        // a private message to the bot: EventStorming help, a concern without a name, or ChatOps
+        if (event.isFromType(ChannelType.PRIVATE)) {
+            directMessages.handle(event);
+            return;
+        }
 
         if (shouldReply(event)) {
 

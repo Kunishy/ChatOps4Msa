@@ -17,7 +17,7 @@ import java.util.*;
  */
 class StepRunner {
 
-    private static final int HOTSPOT_VOTES = 3;
+    static final int HOTSPOT_VOTES = 3;
     private static final int WALL_PART = 8;
 
     private final StormKit kit;

@@ -188,10 +188,12 @@ public class StormCommandListener extends ListenerAdapter {
         if (!id.startsWith(StormIds.BUTTON + ":")) return;
         String[] parts = id.split(":");
         Press b = Press.of(parts);
-        // a private message is not in the thread: find the session by id, and only answers to a sticky question
-        // are sent privately (StickyQuestions checks that the presser is the author it was sent to)
+        // a private message is not in the thread: find the session by id. Only two kinds of buttons are sent
+        // privately: answers to a sticky question (StickyQuestions checks the presser is the author it was sent to)
+        // and a concern to post without a name (PrivateChat checks the presser wrote it)
+        boolean privateKind = (b.is("p") || b.is("anon")) && b.args().size() > 1;
         Optional<Session> found = event.getChannelType() == ChannelType.PRIVATE
-                ? (b.is("p") && b.args().size() > 1 ? storm.activeById(b.sessionId()) : Optional.empty())
+                ? (privateKind ? storm.activeById(b.sessionId()) : Optional.empty())
                 : storm.byThread(event.getChannel().getId());
         if (found.isEmpty() || !found.get().id.equals(b.sessionId())) {
             event.reply("這個按鈕已失效。").setEphemeral(true).queue();

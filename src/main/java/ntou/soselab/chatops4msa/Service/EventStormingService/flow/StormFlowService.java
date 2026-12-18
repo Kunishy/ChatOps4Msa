@@ -10,6 +10,7 @@ import org.json.JSONObject;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * The Process Modelling flow diagram: the bot drafts a UML activity diagram from the wall (the timeline the
@@ -41,9 +42,21 @@ public class StormFlowService {
 
     /** /storming uml, or entering 流程圖 (actor null). */
     public String draft(Session s, String actor) {
+        return draft(s, actor, null);
+    }
+
+    /**
+     * roles: /storming uml roles:N — the facilitator says how many people take part in the process, and the LLM
+     * puts the steps in that many roles (lanes). Kept for later drafts; 0 goes back to the lanes on the board.
+     */
+    public String draft(Session s, String actor, Integer roles) {
         if (actor == null && !SpeechGate.allow(s, SpeechGate.Kind.FLOW_PROPOSAL)) return "";
         if (s.stage != Stage.PROCESS) return "流程圖在 Process Modelling 畫。";
         if (actor != null && !StormKit.takesPart(s, actor)) return "請先 /storming join 再起草流程圖。";
+        if (roles != null) {
+            if (actor == null || !s.isFacilitator(actor)) return "只有主持人可以設定這個流程有幾個人參與。";
+            s.flowRoles = roles <= 0 ? null : roles;
+        }
         BoardSnapshot snap = kit.read(s);
         if (snap == null) return "讀不到白板。";
         FlowCharts.Wall w = FlowCharts.wall(snap);
@@ -54,8 +67,23 @@ public class StormFlowService {
         }
         if (actor == null)
             msg.post(s, "我先把事件牆整理成流程圖（UML 活動圖），大約需要半分鐘。" + (s.mode == Mode.NOVICE ? "\n" + NOVICE : ""));
-        JSONObject out = llm.draftFlow(s, FlowCharts.llmColumns(w), FlowCharts.llmNotes(w), json -> FlowCharts.check(w, json));
-        FlowChart c = FlowCharts.build(w, out, name(s, snap)).chart();
+        String columns = FlowCharts.llmColumns(w);
+        // the roles are a call of their own, at the same time as the paths
+        Integer people = s.flowRoles;
+        int toAssign = FlowCharts.assignable(w).size();
+        CompletableFuture<JSONObject> rolesCall = people == null || toAssign == 0 ? null : CompletableFuture.supplyAsync(() ->
+                llm.draftFlowRoles(s, Math.min(people, toAssign), columns, FlowCharts.llmAssign(w),
+                        json -> FlowCharts.checkRoles(w, json, Math.min(people, toAssign))));
+        JSONObject out = llm.draftFlow(s, columns, FlowCharts.llmNotes(w), json -> FlowCharts.check(w, json));
+        FlowCharts.Roles assigned = rolesCall == null ? null : FlowCharts.roles(w, rolesCall.join(), Math.min(people, toAssign));
+        FlowChart c = FlowCharts.build(w, out, name(s, snap), assigned).chart();
+        if (assigned != null) c.roles = people;
+        if (people != null && toAssign == 0)
+            c.warnings.add("這段流程的步驟都是系統自動或外部系統做的，沒有要分給人的步驟，所以沒有依人數分配角色。");
+        else if (people != null && assigned == null)
+            c.warnings.add("這次沒辦法依 " + people + " 個人分配角色，先照白板上寫的「誰」畫；可以再打一次 /storming uml。");
+        else if (assigned != null && assigned.names().size() < people)
+            c.warnings.add("主持人說有 " + people + " 個人，但要分給人的步驟只分出 " + assigned.names().size() + " 個角色。");
         c.id = "f" + (s.flows.size() + 1);
         FlowChart earlier = s.flows.stream().filter(x -> !"SKIPPED".equals(x.status)).reduce((a, b) -> b).orElse(null);
         int carried = FlowCharts.carryOver(earlier, c);
@@ -64,7 +92,8 @@ public class StormFlowService {
         store.save(s);
         msg.postRows(s, FlowCharts.text(c), FlowCharts.rows(s, c));
         store.log(s.id, actor == null ? "bot" : actor, "flow_proposal", Map.of("flow", c.id, "nodes", c.nodes.size(),
-                "edges", c.edges.size(), "questions", c.questions.size(), "byLlm", c.byLlm, "carried", carried));
+                "edges", c.edges.size(), "questions", c.questions.size(), "byLlm", c.byLlm, "carried", carried,
+                "roles", people == null ? 0 : people, "lanes", c.lanes.size()));
         return "已起草流程圖，請大家看一下。";
     }
 

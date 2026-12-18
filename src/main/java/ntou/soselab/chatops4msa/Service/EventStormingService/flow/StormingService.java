@@ -1,5 +1,6 @@
 package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
 
+import net.dv8tion.jda.api.interactions.components.buttons.Button;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader;
 import ntou.soselab.chatops4msa.Service.EventStormingService.check.SimilarityService;
 import ntou.soselab.chatops4msa.Service.EventStormingService.llm.PrivateChatLlm;
@@ -104,6 +105,26 @@ public class StormingService {
         return undo.undoable(s, userId, "加入（" + userName + "）", live -> setup.join(live, userId, userName, miroUserId, miroName));
     }
 
+    /** The facilitator picked people from the Discord server; they are in right away. people: [discordId, name]. */
+    public synchronized String addPeople(Session s, String actor, List<String[]> people) {
+        String names = StormKit.truncate(String.join("、", people.stream().map(p -> p[1]).toList()), 40);
+        return undo.undoable(s, actor, "加入（" + names + "）", live -> setup.addPeople(live, actor, people));
+    }
+
+    /** Optional: which board member someone is, so their stickies can be told apart. */
+    public synchronized String linkMiro(Session s, String userId, String userName, String miroUserId, String miroName) {
+        return undo.undoable(s, userId, "對應 Miro 帳號（" + userName + "）",
+                live -> setup.linkMiro(live, userId, userName, miroUserId, miroName));
+    }
+
+    /** Shown to someone not in the session who tries to link a Miro account. */
+    public static final String NOT_JOINED = SessionSetup.NOT_JOINED;
+
+    /** ［對應我的 Miro 帳號（選填）］ */
+    public static Button miroLinkButton(Session s) {
+        return SessionSetup.miroLinkButton(s);
+    }
+
     public synchronized String role(Session s, String actor, String targetId, String targetName, Role role) {
         return undo.undoable(s, actor, "把 " + targetName + " 設為" + StormKit.roleLabel(role),
                 live -> setup.role(live, actor, targetId, targetName, role));
@@ -148,9 +169,14 @@ public class StormingService {
 
     /** /storming uml: the wall as a UML activity diagram (Process Modelling). */
     public synchronized String flowDraft(Session s, String actor) {
+        return flowDraft(s, actor, null);
+    }
+
+    /** roles: /storming uml roles:N, how many people the facilitator says take part (0: lanes as on the board). */
+    public synchronized String flowDraft(Session s, String actor, Integer roles) {
         if (SessionSetup.demoOnly(s) != null) return SessionSetup.demoOnly(s);
         if (s.stage != Stage.PROCESS) return "流程圖在 Process Modelling 畫；Big Picture 請用 /storming timeline arrange 排時間軸。";
-        return undo.undoable(s, actor, "起草流程圖", live -> flow.draft(live, actor));
+        return undo.undoable(s, actor, "起草流程圖", live -> flow.draft(live, actor, roles));
     }
 
     public synchronized String aggPropose(Session s, String actor) {

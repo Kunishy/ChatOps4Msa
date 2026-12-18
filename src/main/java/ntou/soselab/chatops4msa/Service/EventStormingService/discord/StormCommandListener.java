@@ -10,6 +10,7 @@ import net.dv8tion.jda.api.events.interaction.ModalInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.command.CommandAutoCompleteInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent;
+import net.dv8tion.jda.api.events.interaction.component.EntitySelectInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.component.StringSelectInteractionEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 import net.dv8tion.jda.api.interactions.commands.Command;
@@ -17,6 +18,7 @@ import net.dv8tion.jda.api.interactions.commands.OptionMapping;
 import net.dv8tion.jda.api.interactions.components.ActionRow;
 import net.dv8tion.jda.api.interactions.components.ItemComponent;
 import net.dv8tion.jda.api.interactions.components.buttons.Button;
+import net.dv8tion.jda.api.interactions.components.selections.EntitySelectMenu;
 import net.dv8tion.jda.api.interactions.components.selections.StringSelectMenu;
 import net.dv8tion.jda.api.interactions.components.text.TextInput;
 import net.dv8tion.jda.api.interactions.components.text.TextInputStyle;
@@ -94,24 +96,16 @@ public class StormCommandListener extends ListenerAdapter {
 
         switch (full) {
             case "storming join" -> {
-                event.deferReply(true).queue();
-                workers.submit(() -> {
-                    List<String[]> members;
-                    try {
-                        members = storm.boardMembers(s);
-                    } catch (Exception e) {
-                        members = List.of();
-                    }
-                    if (members.isEmpty()) {
-                        event.getHook().sendMessage(storm.join(s, user.getId(), user.getName(), null, null)
-                                + "\n（讀不到白板成員，所以沒有對應 Miro 帳號；主持人要先 /miro_connect。）").queue();
-                        return;
-                    }
-                    StringSelectMenu.Builder menu = StringSelectMenu.create(StormIds.menu(StormIds.JOIN_MENU, s)).setPlaceholder("你在 Miro 上是哪一位？");
-                    for (String[] m : members) menu.addOption(StormKit.truncate(m[1], 100), m[0]);
-                    event.getHook().sendMessage("選了就表示你加入這一場，並同意這場的發言與決定被記錄。")
-                            .addActionRow(menu.build()).queue();
-                });
+                // the facilitator picks people from the server; anyone else joins themselves
+                if (s.isFacilitator(user.getId())) {
+                    EntitySelectMenu people = EntitySelectMenu.create(StormIds.menu(StormIds.PEOPLE_MENU, s), EntitySelectMenu.SelectTarget.USER)
+                            .setPlaceholder("選要加進這一場的人（可多選）").setRequiredRange(1, 25).build();
+                    event.reply("從這個伺服器選要加進「" + s.name + "」的人。選了就直接加入，bot 會在討論串 @ 他們。")
+                            .addActionRow(people).addActionRow(StormingService.miroLinkButton(s)).setEphemeral(true).queue();
+                } else {
+                    event.reply(storm.join(s, user.getId(), user.getName(), null, null))
+                            .addActionRow(StormingService.miroLinkButton(s)).setEphemeral(true).queue();
+                }
             }
             case "storming role" -> {
                 OptionMapping target = event.getOption("user");
@@ -130,7 +124,10 @@ public class StormCommandListener extends ListenerAdapter {
             case "storming undo" -> async(event, () -> storm.undo(s, user.getId()));
             case "storming history" -> event.reply(storm.history(s)).setEphemeral(true).queue();
             case "storming timeline arrange" -> async(event, () -> storm.timelineArrange(s, user.getId()));
-            case "storming uml" -> async(event, () -> storm.flowDraft(s, user.getId()));
+            case "storming uml" -> {
+                OptionMapping roles = event.getOption("roles");
+                async(event, () -> storm.flowDraft(s, user.getId(), roles == null ? null : roles.getAsInt()));
+            }
             case "storming agg propose" -> async(event, () -> storm.aggPropose(s, user.getId()));
             case "storming agg canvas" -> async(event, () -> storm.aggCanvas(s, user.getId(), str(event, "name")));
             case "storming check rules" -> async(event, () -> storm.checkRules(s));
@@ -214,6 +211,11 @@ public class StormCommandListener extends ListenerAdapter {
                     .setRequired(true).setMaxLength(500).build();
             event.replyModal(Modal.create(StormIds.modal(s, "grp", b.arg(0), b.arg(1)),
                     modify ? "修改這一群" : "拒絕這一群").addComponents(ActionRow.of(reason)).build()).queue();
+            return;
+        }
+
+        if (b.is("miro")) {
+            pickMiroAccount(event, s, actor);
             return;
         }
 
@@ -346,13 +348,58 @@ public class StormCommandListener extends ListenerAdapter {
         }
         if (!id.startsWith(StormIds.JOIN_MENU + ":")) return;
         Optional<Session> found = storm.byThread(event.getChannel().getId());
-        if (found.isEmpty() || event.getSelectedOptions().isEmpty()) {
+        if (found.isEmpty() || !found.get().id.equals(Press.of(id).sessionId()) || event.getSelectedOptions().isEmpty()) {
             event.reply("這個選單已失效。").setEphemeral(true).queue();
             return;
         }
         var option = event.getSelectedOptions().get(0);
-        event.reply(storm.join(found.get(), event.getUser().getId(), event.getUser().getName(), option.getValue(), option.getLabel()))
+        event.reply(storm.linkMiro(found.get(), event.getUser().getId(), event.getUser().getName(), option.getValue(), option.getLabel()))
                 .setEphemeral(true).queue();
+    }
+
+    /** ［對應我的 Miro 帳號（選填）］: only the presser sees the board members to pick from. */
+    private void pickMiroAccount(ButtonInteractionEvent event, Session s, String actor) {
+        if (s.roleOf(actor) == null) {
+            event.reply(StormingService.NOT_JOINED).setEphemeral(true).queue();
+            return;
+        }
+        event.deferReply(true).queue();
+        workers.submit(() -> {
+            List<String[]> members;
+            try {
+                members = storm.boardMembers(s);
+            } catch (Exception e) {
+                members = List.of();
+            }
+            if (members.isEmpty()) {
+                event.getHook().sendMessage("讀不到白板成員（主持人要先 /miro_connect）。不對應也可以照常參加。").queue();
+                return;
+            }
+            StringSelectMenu.Builder menu = StringSelectMenu.create(StormIds.menu(StormIds.JOIN_MENU, s)).setPlaceholder("你在 Miro 上是哪一位？");
+            for (String[] m : members) menu.addOption(StormKit.truncate(m[1], 100), m[0]);
+            event.getHook().sendMessage("選出你在 Miro 上的帳號，bot 就能認出哪些便利貼是你寫的。")
+                    .addActionRow(menu.build()).queue();
+        });
+    }
+
+    /** The facilitator's /storming join picker: the people chosen from the server are in right away. */
+    @Override
+    public void onEntitySelectInteraction(EntitySelectInteractionEvent event) {
+        String id = event.getComponentId();
+        if (!id.startsWith(StormIds.PEOPLE_MENU + ":")) return;
+        Optional<Session> found = storm.byThread(event.getChannel().getId());
+        if (found.isEmpty() || !found.get().id.equals(Press.of(id).sessionId())) {
+            event.reply("這個選單已失效。").setEphemeral(true).queue();
+            return;
+        }
+        List<String[]> people = new ArrayList<>();
+        for (User u : event.getMentions().getUsers())
+            if (!u.isBot()) people.add(new String[]{u.getId(), u.getName()});
+        if (people.isEmpty()) {
+            event.reply("選到的都是 bot，沒有加任何人。").setEphemeral(true).queue();
+            return;
+        }
+        event.reply(storm.addPeople(found.get(), event.getUser().getId(), people)).setEphemeral(true).queue();
     }
 
     /** "看其他白板的例子": only the person who picked sees the image. */

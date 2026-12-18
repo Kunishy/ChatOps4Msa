@@ -30,7 +30,7 @@ class PrivateChat {
     private record Draft(String id, String sessionId, String text, String ownerId, long at) {
     }
 
-    static final String NOT_IN_SESSION = "你目前沒有加入進行中的 EventStorming。要參加的話，到那一場的討論串用 /storming join。";
+    static final String NOT_IN_SESSION = "你目前沒有加入進行中的 EventStorming。要參加的話，請主持人用 /storming join 把你加進去，或到那一場的討論串自己打 /storming join。";
     static final long DRAFT_KEPT_MS = 24 * 60 * 60 * 1000L;
     static final int WALL_PER_TYPE = 150;   // a whole Big Picture wall: cutting it made the model miss stickies
     static final int WALL_TEXT_MAX = 60;

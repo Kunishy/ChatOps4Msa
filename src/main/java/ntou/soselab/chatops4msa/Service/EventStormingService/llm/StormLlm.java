@@ -458,6 +458,50 @@ public class StormLlm {
         return summary == null ? null : raw.json;
     }
 
+    /**
+     * The facilitator said how many people take part in the process: the LLM makes up that many roles and puts
+     * each step a person does in one. check (FlowCharts.checkRoles) says what it fixed, or null when unusable.
+     */
+    public JSONObject draftFlowRoles(Session session, int roles, String columns, String assign,
+                                     java.util.function.Function<JSONObject, String> check) {
+        Map<String, String> values = ctx.base(session);
+        values.put("roles", String.valueOf(roles));
+        values.put("columns", columns);
+        values.put("assign", assign);
+        values.put("note", "");
+        JSONObject short_ = null;   // usable but with fewer roles than asked: kept in case the second try is worse
+        for (int attempt = 1; ; attempt++) {
+            Raw raw = call(session, "flow_roles", values);
+            if (raw == null) return short_;
+            String summary = check.apply(raw.json);
+            int filled = filledRoles(raw.json);
+            boolean tooMany = summary == null && filled > roles;
+            boolean tooFew = summary != null && filled < roles;
+            boolean again = attempt == 1 && (tooMany || tooFew);
+            raw.log(callLog, session, (summary == null ? "unusable: " + (tooMany ? filled + " roles for " + roles : "no roles")
+                    : (tooFew ? "short: " + filled + " of " + roles + " roles, " : "ok: ") + summary) + (again ? ", asking again" : ""));
+            if (summary != null && !tooFew) return raw.json;
+            if (summary != null && (short_ == null || filled > filledRoles(short_))) short_ = raw.json;
+            if (!again) return short_;
+            // one more try; merging or splitting roles in code would put steps with the wrong people
+            values.put("note", tooMany
+                    ? "（你上一次分出了 " + filled + " 個角色，比 " + roles + " 個多。請把職責相近的合併。）"
+                    : "（你上一次只分出 " + filled + " 個有事件的角色，比 " + roles + " 個少。請把事情最多的角色依工作拆開，每個角色至少一個事件。）");
+        }
+    }
+
+    /** Roles in the LLM's answer that got at least one step. */
+    private static int filledRoles(JSONObject out) {
+        JSONArray given = out == null ? null : out.optJSONArray("roles");
+        int n = 0;
+        if (given != null) for (int i = 0; i < given.length(); i++) {
+            JSONObject r = given.optJSONObject(i);
+            JSONArray steps = r == null ? null : r.optJSONArray("steps");
+            if (steps != null && !steps.isEmpty()) n++;
+        }
+        return n;
+    }
+
     private Raw call(Session session, String task, Map<String, String> values) {
         return runner.call(session.id, task, values);
     }

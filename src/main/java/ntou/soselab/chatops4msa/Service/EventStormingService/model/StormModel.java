@@ -208,6 +208,8 @@ public final class StormModel {
         public List<String> warnings = new ArrayList<>();
         /** false: the LLM gave nothing usable, so the paths follow the wall's columns only. */
         public boolean byLlm;
+        /** The number of people the facilitator gave; set when the LLM put the steps in that many roles (lanes). */
+        public Integer roles;
         public String status = "PROPOSED"; // PROPOSED, DRAWN, SKIPPED, REPLACED
         public String frameId;
         /** What the bot put in the frame: shapes and texts, and the arrows between them. */
@@ -325,6 +327,8 @@ public final class StormModel {
         public List<BoundedContext> contexts = new ArrayList<>();
         public List<AggregateCanvas> canvases = new ArrayList<>();
         public List<FlowChart> flows = new ArrayList<>();
+        /** /storming uml roles:N — how many people the facilitator says take part in the process; null: lanes as written on the board. */
+        public Integer flowRoles;
         /** Questions found during voting, carried to the next session instead of being asked now. */
         public List<String> deferredQuestions = new ArrayList<>();
         public List<String> versionIds = new ArrayList<>();

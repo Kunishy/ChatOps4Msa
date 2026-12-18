@@ -124,17 +124,82 @@ class SessionSetup {
         return out;
     }
 
+    /** Someone joins by themselves. A Miro account already linked stays when none is given. */
     String join(Session s, String userId, String userName, String miroUserId, String miroName) {
         Participant p = s.participants.getOrDefault(userId, new Participant());
+        // a role given before joining makes an entry too, but only joining (or being added) counts as agreeing
+        if (miroUserId == null && (p.consented || s.isFacilitator(userId))) return "你已經在「" + s.name + "」裡了。";
         p.discordId = userId;
         p.name = userName;
-        p.miroUserId = miroUserId;
-        p.miroName = miroName;
+        if (miroUserId != null) {
+            p.miroUserId = miroUserId;
+            p.miroName = miroName;
+        }
         p.consented = true;
         s.participants.put(userId, p);
         kit.store.save(s);
         kit.store.log(s.id, userId, "storm_join", Map.of("miroUser", miroUserId == null ? "" : miroUserId));
         return "已加入「" + s.name + "」" + (miroName == null ? "" : "，Miro 帳號：" + miroName) + "。你在這場的發言與決定會被記錄。";
+    }
+
+    /**
+     * The facilitator picked people from the Discord server: they are in right away, no button to press (the
+     * facilitator's choice counts as their agreement). The thread is told who was added, which also pulls them in.
+     * people: [discordId, name].
+     */
+    String addPeople(Session s, String actor, List<String[]> people) {
+        if (!s.isFacilitator(actor)) return "只有主持人可以把別人加進來。要加入自己的話，打 /storming join。";
+        List<String> added = new ArrayList<>();
+        List<String> already = new ArrayList<>();
+        for (String[] person : people) {
+            Participant p = s.participants.getOrDefault(person[0], new Participant());
+            if (p.consented || s.isFacilitator(person[0])) {
+                already.add(person[1]);
+                continue;
+            }
+            p.discordId = person[0];
+            p.name = person[1];
+            p.consented = true;
+            s.participants.put(person[0], p);
+            added.add(person[0]);
+        }
+        String skipped = already.isEmpty() ? "" : "（" + String.join("、", already) + " 已經在這一場）";
+        if (added.isEmpty()) return "選的人都已經在這一場了" + skipped + "。";
+        kit.store.save(s);
+        kit.store.log(s.id, actor, "storm_add_people", Map.of("added", added));
+        String mentions = added.stream().map(id -> "<@" + id + ">").collect(java.util.stream.Collectors.joining("、"));
+        kit.msg.post(s, "<@" + actor + "> 把 " + mentions + " 加進「" + s.name + "」了，這場的發言與決定會被記錄。\n"
+                + "想讓 bot 認出哪些便利貼是你寫的，可以按下面的按鈕對應你的 Miro 帳號（選填）。", List.of(miroLinkButton(s)));
+        return "已把 " + added.size() + " 人加進這一場，討論串裡有通知他們" + skipped + "。";
+    }
+
+    /** Optional, any time after joining: which board member is this person, so the bot knows whose stickies are whose. */
+    String linkMiro(Session s, String userId, String userName, String miroUserId, String miroName) {
+        if (s.roleOf(userId) == null) return NOT_JOINED;
+        for (Participant o : s.participants.values())
+            if (miroUserId.equals(o.miroUserId) && !userId.equals(o.discordId))
+                return "「" + miroName + "」已經對應到 <@" + o.discordId + ">。選錯的話請他重新選。";
+        Participant p = s.participants.get(userId);
+        if (p == null) {   // a facilitator who isn't in the list yet
+            p = new Participant();
+            p.discordId = userId;
+            p.name = userName;
+            p.role = Role.FACILITATOR;
+            p.consented = true;
+            s.participants.put(userId, p);
+        }
+        p.miroUserId = miroUserId;
+        p.miroName = miroName;
+        kit.store.save(s);
+        kit.store.log(s.id, userId, "storm_link_miro", Map.of("miroUser", miroUserId));
+        return "好，你在 Miro 上是「" + miroName + "」。bot 之後會用這個帳號認出你寫的便利貼。";
+    }
+
+    static final String NOT_JOINED = "你還不在這一場。請主持人用 /storming join 把你加進來，或自己打 /storming join。";
+
+    /** ［對應我的 Miro 帳號］: on the join reply and on the "added" message in the thread. */
+    static Button miroLinkButton(Session s) {
+        return Button.secondary(StormIds.button(s, "miro"), "對應我的 Miro 帳號（選填）");
     }
 
     String role(Session s, String actor, String targetId, String targetName, Role role) {

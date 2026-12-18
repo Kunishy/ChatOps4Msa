@@ -185,6 +185,26 @@ public final class FlowCharts {
         return out.toString();
     }
 
+    /**
+     * The steps a person does (written on the board or not yet): these are put in the roles the LLM makes up.
+     * Steps a policy runs or an external system does keep their own lanes.
+     */
+    static List<String> assignable(Wall w) {
+        List<String> ids = new ArrayList<>();
+        int n = 0;
+        for (Step st : w.steps()) {
+            n++;
+            String kind = laneKind(st);
+            if ("ACTOR".equals(kind) || "NONE".equals(kind)) ids.add("e" + n);
+        }
+        return ids;
+    }
+
+    /** The ids of {@link #assignable} for the LLM. */
+    public static String llmAssign(Wall w) {
+        return new JSONArray(assignable(w)).toString();
+    }
+
     /** Hot Spots and read models with the event they are next to. */
     public static String llmNotes(Wall w) {
         JSONArray out = new JSONArray();
@@ -202,6 +222,76 @@ public final class FlowCharts {
 
     /** The diagram and what was fixed in the LLM's answer (for the call log). */
     public record Built(FlowChart chart, List<String> fixes) {
+    }
+
+    /**
+     * Roles (lanes) the LLM made for the number of people the facilitator gave: step id → role name.
+     * asked: the number given; names: the roles that got at least one step, in the LLM's order.
+     */
+    public record Roles(int asked, Map<String, String> roleOf, List<String> names, List<String> fixes) {
+    }
+
+    /**
+     * Checks the LLM's roles: named, each step in one role only. A step it left out goes with the step before it
+     * (most likely the same person carries on). Null when nothing usable came back, or when it made more than n
+     * roles: putting a role's steps into another one would give them to the wrong people.
+     */
+    public static Roles roles(Wall w, JSONObject out, int n) {
+        JSONArray rs = out == null ? null : out.optJSONArray("roles");
+        if (rs == null || rs.isEmpty()) return null;
+        List<String> assignable = assignable(w);
+        Set<String> wanted = new HashSet<>(assignable);
+        Map<String, String> roleOf = new LinkedHashMap<>();
+        List<String> names = new ArrayList<>();
+        List<String> fixes = new ArrayList<>();
+        for (int i = 0; i < rs.length(); i++) {
+            JSONObject r = rs.optJSONObject(i);
+            String name = r == null ? "" : oneLine(r.optString("name"), 12);
+            if (name.isBlank() || name.equals(SYSTEM_LANE) || name.equals(NO_LANE)) {
+                fixes.add("role " + (i + 1) + ": no usable name");
+                continue;
+            }
+            List<String> mine = new ArrayList<>();
+            JSONArray steps = r.optJSONArray("steps");
+            if (steps != null) for (int k = 0; k < steps.length(); k++) {
+                String id = steps.optString(k).trim();
+                if (!wanted.contains(id)) fixes.add(name + ": " + id + " is not a step to assign");
+                else if (roleOf.containsKey(id) || mine.contains(id)) fixes.add(id + ": in two roles, kept " + roleOf.getOrDefault(id, name));
+                else mine.add(id);
+            }
+            if (mine.isEmpty()) {
+                fixes.add(name + ": no steps, left out");
+                continue;
+            }
+            String role = names.stream().filter(x -> x.equalsIgnoreCase(name)).findFirst().orElse(null);
+            if (role == null) {
+                if (names.size() >= n) return null;
+                names.add(name);
+                role = name;
+            }
+            for (String id : mine) roleOf.put(id, role);
+        }
+        if (roleOf.isEmpty()) return null;
+        String first = assignable.stream().filter(roleOf::containsKey).map(roleOf::get).findFirst().orElseThrow();
+        String last = null;
+        for (String id : assignable) {
+            if (roleOf.containsKey(id)) {
+                last = roleOf.get(id);
+                continue;
+            }
+            String to = last != null ? last : first;
+            fixes.add(id + ": left out, put with " + to);
+            roleOf.put(id, to);
+        }
+        names.removeIf(name -> !roleOf.containsValue(name));
+        return new Roles(n, roleOf, names, fixes);
+    }
+
+    /** For the call log: what was fixed in the roles, or null when there is nothing usable in them. */
+    public static String checkRoles(Wall w, JSONObject out, int n) {
+        Roles r = roles(w, out, n);
+        return r == null ? null : r.names().size() + " roles for " + r.roleOf().size() + " steps"
+                + (r.fixes().isEmpty() ? "" : ", fixed: " + String.join("; ", r.fixes()));
     }
 
     /** For the call log: what build fixes in the output, or null when there is nothing usable in it. */
@@ -229,7 +319,13 @@ public final class FlowCharts {
      * not simply the next column: the end, or back to an earlier event. Where a branch leads is asked.
      */
     public static Built build(Wall w, JSONObject out, String name) {
+        return build(w, out, name, null);
+    }
+
+    /** roles: null keeps the lanes written on the board. */
+    public static Built build(Wall w, JSONObject out, String name, Roles roles) {
         FlowChart c = new FlowChart();
+        if (roles != null) c.roles = roles.asked();
         c.name = name;
         c.warnings.addAll(w.warnings());
         List<String> fixes = new ArrayList<>();
@@ -254,7 +350,8 @@ public final class FlowCharts {
                 a.byPosition = st.byPosition();
                 for (Sticky note : st.notes())
                     a.notes.add((note.type == StickyType.HOTSPOT ? "⚠ " : "看：") + clean(note.text));
-                laneOf.put(id, new String[]{laneName(st), laneKind(st)});
+                String role = roles == null ? null : roles.roleOf().get(id);
+                laneOf.put(id, role != null ? new String[]{role, "ACTOR"} : new String[]{laneName(st), laneKind(st)});
                 ids.add(id);
                 order.add(id);
                 colOf.put(id, col);
@@ -763,6 +860,9 @@ public final class FlowCharts {
         StringBuilder sb = new StringBuilder("**流程圖草稿：" + c.name + "**（UML 活動圖）\n");
         if (!c.byLlm) sb.append("（這次 LLM 沒有給出可用的結果，路徑只照事件牆的欄位排。）\n");
         sb.append("橫條（誰在做）：").append(String.join("｜", c.lanes.stream().map(l -> l.name).toList())).append("\n");
+        if (c.roles != null)
+            sb.append("（主持人說這個流程有 ").append(c.roles).append(" 個人參與，角色和誰做哪一步由 AI 分配，白板上寫的「誰」只當參考。")
+                    .append("要改人數打 /storming uml roles:人數，roles:0 改回照白板寫的。）\n");
         List<FlowNode> read = reading(c, r);
         for (int i = 0; i < read.size(); i++) {
             FlowNode x = read.get(i);

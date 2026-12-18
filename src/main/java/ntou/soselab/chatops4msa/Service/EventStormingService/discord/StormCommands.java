@@ -53,7 +53,7 @@ public final class StormCommands {
                                 .addOptions(typeOption(), templateOption())
                                 .addOption(OptionType.STRING, "focus", "主軸：一句會議重點；沒寫就不檢查超出範圍", false)
                                 .addOption(OptionType.STRING, "source", "接續的上一場版本，例如「招募 Big Picture v1」", false),
-                        new SubcommandData("join", "加入這一場：選出你的 Miro 帳號，並同意被記錄"),
+                        new SubcommandData("join", "加入這一場；主持人用來從伺服器選人加進來（加入就表示同意被記錄）"),
                         new SubcommandData("role", "指定角色（主持人限定）")
                                 .addOption(OptionType.USER, "user", "要指定的人", true)
                                 .addOptions(role),
@@ -61,7 +61,9 @@ public final class StormCommands {
                         new SubcommandData("undo", "還原最近一個動作（主持人，或做那個動作的人）"),
                         new SubcommandData("history", "列出可以還原的動作"),
                         new SubcommandData("reset", "清除所有 EventStorming 紀錄（伺服器管理員限定；先移到備份資料夾，不會直接刪掉）"),
-                        new SubcommandData("uml", "照事件牆的順序畫流程圖（UML 活動圖），大家確認後畫到白板（Process Modelling）"),
+                        new SubcommandData("uml", "照事件牆的順序畫流程圖（UML 活動圖），大家確認後畫到白板（Process Modelling）")
+                                .addOptions(new OptionData(OptionType.INTEGER, "roles",
+                                        "這個流程有幾個人（角色）參與，AI 依人數分配泳道；0 改回照白板寫的（主持人）", false).setRequiredRange(0, 10)),
                         new SubcommandData("fix", "對鎖定的版本做小修正並保留紀錄")
                                 .addOption(OptionType.STRING, "content", "修正內容", true))
                 .addSubcommandGroups(

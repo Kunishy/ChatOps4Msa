@@ -14,8 +14,10 @@ public final class StormIds {
     public static final String BUTTON = "st";
     /** Forms opened by a button: stm:{session}:{action}:{args...}. */
     public static final String MODAL = "stm";
-    /** The /storming join picker: stj:{session}. */
+    /** "Which board member are you" (optional Miro link): stj:{session}. */
     public static final String JOIN_MENU = "stj";
+    /** The facilitator's /storming join picker of server members: stp:{session}. */
+    public static final String PEOPLE_MENU = "stp";
     /** "看其他白板的例子": std:{session}. */
     public static final String DEMO_MENU = "std";
     /** Process Modelling picks a Big Picture segment: sts:{session}. */
@@ -25,7 +27,7 @@ public final class StormIds {
     /** /storming reset's confirm buttons: str:yes|no:{nonce} (not tied to a session). */
     public static final String RESET = "str";
 
-    private static final Set<String> ALL = Set.of(BUTTON, MODAL, JOIN_MENU, DEMO_MENU, SEGMENT_MENU, TIMELINE_MENU, RESET);
+    private static final Set<String> ALL = Set.of(BUTTON, MODAL, JOIN_MENU, PEOPLE_MENU, DEMO_MENU, SEGMENT_MENU, TIMELINE_MENU, RESET);
 
     private StormIds() {
     }

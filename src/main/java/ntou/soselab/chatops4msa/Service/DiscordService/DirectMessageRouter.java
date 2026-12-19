@@ -1,10 +1,10 @@
 package ntou.soselab.chatops4msa.Service.DiscordService;
 
+import ntou.soselab.chatops4msa.Service.EventStormingService.chat.ChatReply;
+import ntou.soselab.chatops4msa.Service.EventStormingService.session.StormingService;
 import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.entities.channel.middleman.MessageChannel;
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
-import ntou.soselab.chatops4msa.Service.EventStormingService.flow.ChatReply;
-import ntou.soselab.chatops4msa.Service.EventStormingService.flow.StormingService;
 import ntou.soselab.chatops4msa.Service.EventStormingService.llm.PrivateChatLlm;
 import ntou.soselab.chatops4msa.Service.EventStormingService.llm.PrivateChatLlm.Route;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Session;

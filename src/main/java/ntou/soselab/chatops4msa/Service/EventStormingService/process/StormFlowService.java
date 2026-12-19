@@ -1,5 +1,11 @@
-package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
+package ntou.soselab.chatops4msa.Service.EventStormingService.process;
 
+import ntou.soselab.chatops4msa.Service.EventStormingService.board.MiroEditor;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.ButtonResult;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Press;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.SpeechGate;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormKit;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormMessenger;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader.BoardSnapshot;
 import ntou.soselab.chatops4msa.Service.EventStormingService.llm.StormLlm;
@@ -40,26 +46,35 @@ public class StormFlowService {
             + "菱形是分岔，箭頭上寫走那條路的條件；黑色粗條是同時進行；一條橫條是一個角色。"
             + "順序照事件牆由左到右，我不會改（要改請用 /storming timeline arrange）；分岔後接到哪裡不確定的會問大家，最後由主持人決定要不要畫到白板。";
 
+    private static String quotedNames(List<String> names) {
+        return String.join("、", names.stream().map(x -> "「" + x + "」").toList());
+    }
+
     /** /storming uml, or entering 流程圖 (actor null). */
     public String draft(Session s, String actor) {
         return draft(s, actor, null);
     }
 
     /**
-     * roles: /storming uml roles:N — the facilitator says how many people take part in the process, and the LLM
-     * puts the steps in that many roles (lanes). Kept for later drafts; 0 goes back to the lanes on the board.
+     * roles: what the facilitator wrote for who takes part (/storming uml roles:, or the [填參與角色] form): role
+     * names ("HR、候選人、面試官"), and the LLM puts every step a person does in one of them; or only how many
+     * there are, and the LLM makes up that many roles. Kept for later drafts; blank or 0 goes back to the lanes
+     * written on the board. null: not given this time.
      */
-    public String draft(Session s, String actor, Integer roles) {
+    public String draft(Session s, String actor, String roles) {
         if (actor == null && !SpeechGate.allow(s, SpeechGate.Kind.FLOW_PROPOSAL)) return "";
         if (s.stage != Stage.PROCESS) return "流程圖在 Process Modelling 畫。";
         if (actor != null && !StormKit.takesPart(s, actor)) return "請先 /storming join 再起草流程圖。";
         if (roles != null) {
-            if (actor == null || !s.isFacilitator(actor)) return "只有主持人可以設定這個流程有幾個人參與。";
-            s.flowRoles = roles <= 0 ? null : roles;
+            if (actor == null || !s.isFacilitator(actor)) return "只有主持人可以設定這個流程有哪些人參與。";
+            FlowRoles.RoleInput in = FlowRoles.parseRoles(roles);
+            if (in.error() != null) return in.error();
+            s.flowRoles = in.count();
+            s.flowRoleNames = in.names();
         }
         BoardSnapshot snap = kit.read(s);
         if (snap == null) return "讀不到白板。";
-        FlowCharts.Wall w = FlowCharts.wall(snap);
+        FlowWall.Wall w = FlowWall.wall(snap);
         if (w.steps().size() < 2) {
             String r = "事件牆上的事件不到兩張，還畫不出流程圖。";
             if (actor == null) msg.post(s, r);
@@ -67,33 +82,41 @@ public class StormFlowService {
         }
         if (actor == null)
             msg.post(s, "我先把事件牆整理成流程圖（UML 活動圖），大約需要半分鐘。" + (s.mode == Mode.NOVICE ? "\n" + NOVICE : ""));
-        String columns = FlowCharts.llmColumns(w);
+        String columns = FlowWall.llmColumns(w);
         // the roles are a call of their own, at the same time as the paths
-        Integer people = s.flowRoles;
-        int toAssign = FlowCharts.assignable(w).size();
+        List<String> given = s.flowRoleNames == null || s.flowRoleNames.isEmpty() ? null : s.flowRoleNames;
+        Integer people = given != null ? Integer.valueOf(given.size()) : s.flowRoles;
+        int toAssign = FlowRoles.assignable(w).size();
+        int n = people == null ? 0 : given != null ? people : Math.min(people, toAssign);
         CompletableFuture<JSONObject> rolesCall = people == null || toAssign == 0 ? null : CompletableFuture.supplyAsync(() ->
-                llm.draftFlowRoles(s, Math.min(people, toAssign), columns, FlowCharts.llmAssign(w),
-                        json -> FlowCharts.checkRoles(w, json, Math.min(people, toAssign))));
-        JSONObject out = llm.draftFlow(s, columns, FlowCharts.llmNotes(w), json -> FlowCharts.check(w, json));
-        FlowCharts.Roles assigned = rolesCall == null ? null : FlowCharts.roles(w, rolesCall.join(), Math.min(people, toAssign));
-        FlowChart c = FlowCharts.build(w, out, name(s, snap), assigned).chart();
-        if (assigned != null) c.roles = people;
+                llm.draftFlowRoles(s, n, given, columns, FlowRoles.llmAssign(w), json -> FlowRoles.checkRoles(w, json, n, given)));
+        JSONObject out = llm.draftFlow(s, columns, FlowWall.llmNotes(w), json -> FlowPaths.check(w, json));
+        FlowRoles.Roles assigned = rolesCall == null ? null : FlowRoles.roles(w, rolesCall.join(), n, given);
+        FlowChart c = FlowPaths.build(w, out, name(s, snap), assigned).chart();
+        if (assigned != null) {
+            c.roles = people;
+            c.roleNames = given;
+        }
+        String by = given != null ? "依主持人寫的角色" : "依 " + people + " 個人";
         if (people != null && toAssign == 0)
-            c.warnings.add("這段流程的步驟都是系統自動或外部系統做的，沒有要分給人的步驟，所以沒有依人數分配角色。");
+            c.warnings.add("這段流程的步驟都是系統自動或外部系統做的，沒有要分給人的步驟，所以沒有" + by + "分配。");
         else if (people != null && assigned == null)
-            c.warnings.add("這次沒辦法依 " + people + " 個人分配角色，先照白板上寫的「誰」畫；可以再打一次 /storming uml。");
+            c.warnings.add("這次沒辦法" + by + "分配，先照白板上寫的「誰」畫；可以再按［填參與角色］或打 /storming uml 再試一次。");
+        else if (assigned != null && given != null && assigned.names().size() < given.size())
+            c.warnings.add(quotedNames(given.stream().filter(x -> !assigned.names().contains(x)).toList())
+                    + " 這次沒有分到步驟（AI 覺得事件牆上沒有他做的事）。如果不對，可以在白板補上他下的指令（藍色）再重畫。");
         else if (assigned != null && assigned.names().size() < people)
             c.warnings.add("主持人說有 " + people + " 個人，但要分給人的步驟只分出 " + assigned.names().size() + " 個角色。");
         c.id = "f" + (s.flows.size() + 1);
         FlowChart earlier = s.flows.stream().filter(x -> !"SKIPPED".equals(x.status)).reduce((a, b) -> b).orElse(null);
-        int carried = FlowCharts.carryOver(earlier, c);
+        int carried = FlowPaths.carryOver(earlier, c);
         s.flows.stream().filter(x -> "PROPOSED".equals(x.status)).forEach(x -> x.status = "REPLACED");
         s.flows.add(c);
         store.save(s);
-        msg.postRows(s, FlowCharts.text(c), FlowCharts.rows(s, c));
+        msg.postRows(s, FlowText.text(c), FlowText.rows(s, c));
         store.log(s.id, actor == null ? "bot" : actor, "flow_proposal", Map.of("flow", c.id, "nodes", c.nodes.size(),
                 "edges", c.edges.size(), "questions", c.questions.size(), "byLlm", c.byLlm, "carried", carried,
-                "roles", people == null ? 0 : people, "lanes", c.lanes.size()));
+                "roles", people == null ? 0 : people, "named", given != null, "lanes", c.lanes.size()));
         return "已起草流程圖，請大家看一下。";
     }
 
@@ -107,7 +130,7 @@ public class StormFlowService {
                 if (i < 0 || i >= c.questions.size() || k < 0 || k >= c.questions.get(i).options.size())
                     return ButtonResult.reply("這個按鈕已失效。");
                 if (c.questions.get(i).answer != null) return ButtonResult.reply("這一題已經有人回答了。");
-                String what = FlowCharts.answer(c, i, k, actor);
+                String what = FlowPaths.answer(c, i, k, actor);
                 kit.decide(s, "FLOW_PATH", List.of(), "流程圖「" + c.name + "」：" + what, null, actor);
                 return new ButtonResult("已記錄。", "→ " + actorName + "：" + what, false);
             }
@@ -138,7 +161,7 @@ public class StormFlowService {
         if (token == null) return "主持人還沒有連線 Miro，請先跑 /miro_connect。";
         BoardSnapshot snap = kit.read(s);
         if (snap == null) return "讀不到白板。";
-        FlowCharts.Layout layout = FlowCharts.layout(c);
+        FlowDrawing.Layout layout = FlowDrawing.layout(c);
         FlowChart previous = s.flows.stream().filter(x -> x != c && "DRAWN".equals(x.status)).reduce((a, b) -> b).orElse(null);
         String frameId;
         try {
@@ -156,8 +179,8 @@ public class StormFlowService {
                 }
                 editor.resizeFrame(token, s.boardId, snap.frames().get(frameId), layout.width(), layout.height());
             } else {
-                double[] at = FlowCharts.placement(snap, s.workFrameId, layout);
-                frameId = editor.createFrame(token, s.boardId, FlowCharts.FRAME_PREFIX + c.name, at[0], at[1], layout.width(), layout.height());
+                double[] at = FlowDrawing.placement(snap, s.workFrameId, layout);
+                frameId = editor.createFrame(token, s.boardId, FlowWall.FRAME_PREFIX + c.name, at[0], at[1], layout.width(), layout.height());
             }
         } catch (MiroClient.MiroApiException e) {
             return "白板框開不起來：" + e.toUserMessage();
@@ -168,7 +191,7 @@ public class StormFlowService {
         c.connectorIds.clear();
         Map<String, String> idOf = new HashMap<>();
         int failed = 0, arrowsFailed = 0;
-        for (FlowCharts.Box b : layout.boxes()) {
+        for (FlowDrawing.Box b : layout.boxes()) {
             try {
                 String id = switch (b.kind()) {
                     case "legend", "title" -> editor.createText(token, s.boardId, frameId, b.text(), b.x(), b.y(), b.width(), b.fontSize(), b.bold());
@@ -184,7 +207,7 @@ public class StormFlowService {
                 failed++;
             }
         }
-        for (FlowCharts.Arrow a : layout.arrows()) {
+        for (FlowDrawing.Arrow a : layout.arrows()) {
             String from = idOf.get(a.from()), to = idOf.get(a.to());
             if (from == null || to == null) {
                 arrowsFailed++;
@@ -204,13 +227,13 @@ public class StormFlowService {
         long diamonds = c.nodes.stream().filter(n -> "DECISION".equals(n.kind)).count();
         long open = c.questions.stream().filter(q -> q.answer == null).count();
         kit.decide(s, "FLOW_DRAW", List.of(), c.name, actions + " 步、" + diamonds + " 個分岔、" + open + " 條路徑待確認", actor);
-        String text = "已把流程圖畫到白板（框「" + FlowCharts.FRAME_PREFIX + c.name + "」）：" + actions + " 個步驟、"
+        String text = "已把流程圖畫到白板（框「" + FlowWall.FRAME_PREFIX + c.name + "」）：" + actions + " 個步驟、"
                 + diamonds + " 個分岔、" + c.lanes.size() + " 條橫條。"
                 + (open > 0 ? "還有 " + open + " 條路徑沒人確認，先照草稿畫。" : "")
                 + (previous != null ? "之前畫的流程圖已換掉。" : "")
                 + (failed + arrowsFailed > 0 ? "\n有 " + failed + " 個方塊、" + arrowsFailed + " 條箭頭沒畫上去（Miro 回錯誤），可以 /storming undo 後再試一次。" : "")
                 + "\n附上 Mermaid 版本，可以貼到 GitHub、Notion 等支援 Mermaid 的地方。要還原可以 /storming undo。";
-        msg.postFiles(s, text, List.of(StormMessenger.file("flow-" + c.id + ".md", FlowCharts.markdown(c))));
+        msg.postFiles(s, text, List.of(StormMessenger.file("flow-" + c.id + ".md", FlowText.markdown(c))));
         return "已畫到白板。";
     }
 

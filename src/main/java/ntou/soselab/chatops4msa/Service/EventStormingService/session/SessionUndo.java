@@ -1,5 +1,7 @@
-package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
+package ntou.soselab.chatops4msa.Service.EventStormingService.session;
 
+import ntou.soselab.chatops4msa.Service.EventStormingService.board.MiroEditor;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormKit;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.*;
@@ -12,7 +14,7 @@ import java.util.function.Function;
  * Undo for every action. Before an action runs, the session is copied; when the action changed the session, the
  * board, a version or the thread lock, an undo record keeps the copy and the board changes (newest last, at most 50).
  */
-class SessionUndo {
+public class SessionUndo {
 
     private static final int KEPT = 50;
 

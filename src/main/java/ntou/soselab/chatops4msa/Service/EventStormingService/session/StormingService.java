@@ -1,5 +1,18 @@
-package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
+package ntou.soselab.chatops4msa.Service.EventStormingService.session;
 
+import ntou.soselab.chatops4msa.Service.EventStormingService.bigpicture.StickyQuestions;
+import ntou.soselab.chatops4msa.Service.EventStormingService.bigpicture.TimelineStep;
+import ntou.soselab.chatops4msa.Service.EventStormingService.board.MiroEditor;
+import ntou.soselab.chatops4msa.Service.EventStormingService.chat.ChatReply;
+import ntou.soselab.chatops4msa.Service.EventStormingService.chat.PrivateChat;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.ButtonResult;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Press;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormKit;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormMessenger;
+import ntou.soselab.chatops4msa.Service.EventStormingService.design.StormDesignService;
+import ntou.soselab.chatops4msa.Service.EventStormingService.process.FlowRoles;
+import ntou.soselab.chatops4msa.Service.EventStormingService.process.SegmentPicker;
+import ntou.soselab.chatops4msa.Service.EventStormingService.process.StormFlowService;
 import net.dv8tion.jda.api.interactions.components.buttons.Button;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader;
 import ntou.soselab.chatops4msa.Service.EventStormingService.check.SimilarityService;
@@ -172,11 +185,21 @@ public class StormingService {
         return flowDraft(s, actor, null);
     }
 
-    /** roles: /storming uml roles:N, how many people the facilitator says take part (0: lanes as on the board). */
-    public synchronized String flowDraft(Session s, String actor, Integer roles) {
+    /**
+     * roles: who takes part, from /storming uml roles: or the [填參與角色] form — role names ("HR、候選人、面試官")
+     * or how many; blank or 0: lanes as on the board; null: not given this time.
+     */
+    public synchronized String flowDraft(Session s, String actor, String roles) {
         if (SessionSetup.demoOnly(s) != null) return SessionSetup.demoOnly(s);
         if (s.stage != Stage.PROCESS) return "流程圖在 Process Modelling 畫；Big Picture 請用 /storming timeline arrange 排時間軸。";
-        return undo.undoable(s, actor, "起草流程圖", live -> flow.draft(live, actor, roles));
+        String label = roles == null ? "起草流程圖" : "填參與角色（" + StormKit.truncate(roles.isBlank() ? "照白板" : roles, 20) + "）並重畫流程圖";
+        return undo.undoable(s, actor, label, live -> flow.draft(live, actor, roles));
+    }
+
+    /** What the [填參與角色] form shows at first, for the flow chart with this id. */
+    public synchronized String flowRolesPrefill(Session s, String flowId) {
+        Session live = store.byId(s.id).orElse(s);
+        return FlowRoles.rolesPrefill(live, live.flows.stream().filter(c -> c.id.equals(flowId)).findFirst().orElse(null));
     }
 
     public synchronized String aggPropose(Session s, String actor) {
@@ -262,6 +285,7 @@ public class StormingService {
     /** A form opened by a button (stm:...); parts is its id split at ':'. */
     public synchronized String onModal(Session s, String actor, String actorName, String[] parts, String text) {
         Press b = Press.of(parts);
+        if (b.is("fl")) return flowDraft(s, actor, text);   // the [填參與角色] form: a new draft, recorded there
         String label = (b.is("bf") ? "自己寫主軸" : "modify".equals(b.arg(1)) ? "修改分群" : "拒絕分群")
                 + "（" + StormKit.truncate(text, 20) + "）";
         return undo.undoable(s, actor, label, live -> switch (b.action()) {

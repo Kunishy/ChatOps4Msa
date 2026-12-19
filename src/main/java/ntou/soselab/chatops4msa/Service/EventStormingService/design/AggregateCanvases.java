@@ -1,4 +1,4 @@
-package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
+package ntou.soselab.chatops4msa.Service.EventStormingService.design;
 
 import net.dv8tion.jda.api.interactions.components.ActionRow;
 import net.dv8tion.jda.api.interactions.components.buttons.Button;

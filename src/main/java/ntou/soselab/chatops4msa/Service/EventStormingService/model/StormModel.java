@@ -210,6 +210,8 @@ public final class StormModel {
         public boolean byLlm;
         /** The number of people the facilitator gave; set when the LLM put the steps in that many roles (lanes). */
         public Integer roles;
+        /** The role names the facilitator wrote; set when the LLM put the steps in them. */
+        public List<String> roleNames;
         public String status = "PROPOSED"; // PROPOSED, DRAWN, SKIPPED, REPLACED
         public String frameId;
         /** What the bot put in the frame: shapes and texts, and the arrows between them. */
@@ -329,6 +331,8 @@ public final class StormModel {
         public List<FlowChart> flows = new ArrayList<>();
         /** /storming uml roles:N — how many people the facilitator says take part in the process; null: lanes as written on the board. */
         public Integer flowRoles;
+        /** The roles the facilitator wrote ([填參与角色] or /storming uml roles:HR、候選人); the LLM puts every step a person does in one of them. */
+        public List<String> flowRoleNames;
         /** Questions found during voting, carried to the next session instead of being asked now. */
         public List<String> deferredQuestions = new ArrayList<>();
         public List<String> versionIds = new ArrayList<>();

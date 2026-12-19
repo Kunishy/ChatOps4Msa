@@ -1,4 +1,4 @@
-package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
+package ntou.soselab.chatops4msa.Service.EventStormingService.core;
 
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader.BoardSnapshot;
@@ -15,13 +15,13 @@ import java.util.*;
 public class StormKit {
 
     /** Numbers for the questions in one message: one row of buttons each, and a message holds 5 rows. */
-    static final String MARKS = "①②③④⑤";
+    public static final String MARKS = "①②③④⑤";
 
-    final StormStore store;
+    public final StormStore store;
     final BoardReader board;
-    final StormMessenger msg;
+    public final StormMessenger msg;
 
-    StormKit(StormStore store, BoardReader board, StormMessenger msg) {
+    public StormKit(StormStore store, BoardReader board, StormMessenger msg) {
         this.store = store;
         this.board = board;
         this.msg = msg;
@@ -29,7 +29,7 @@ public class StormKit {
 
     // ---------------- recording ----------------
 
-    Decision decide(Session s, String type, List<String> subjects, String choice, String reason, String by) {
+    public Decision decide(Session s, String type, List<String> subjects, String choice, String reason, String by) {
         Decision d = new Decision();
         d.id = shortId(8);
         d.type = type;
@@ -49,7 +49,7 @@ public class StormKit {
     }
 
     /** A question the bot asks about stickies; batch says when it is shown (see StickyQuestions). */
-    Proposal proposal(Session s, String kind, String label, List<String> stickyIds, String text, int batch) {
+    public Proposal proposal(Session s, String kind, String label, List<String> stickyIds, String text, int batch) {
         Proposal p = new Proposal();
         p.id = shortId(6);
         p.kind = kind;
@@ -70,12 +70,12 @@ public class StormKit {
     // ---------------- reading ----------------
 
     /** The newest stored copy of a session (an undo replaces the stored object). */
-    Session fresh(Session s) {
+    public Session fresh(Session s) {
         return store.byId(s.id).orElse(s);
     }
 
     /** The board, or null after telling the thread why it could not be read. */
-    BoardSnapshot read(Session s) {
+    public BoardSnapshot read(Session s) {
         try {
             return board.read(s);
         } catch (IllegalStateException e) {
@@ -87,7 +87,7 @@ public class StormKit {
     }
 
     /** The board, or null without a word: for background work and follow-ups. */
-    BoardSnapshot readQuiet(Session s) {
+    public BoardSnapshot readQuiet(Session s) {
         try {
             return board.read(s);
         } catch (Exception e) {
@@ -96,24 +96,24 @@ public class StormKit {
     }
 
     /** The facilitator's Miro token, or null when they have not connected Miro. */
-    String token(Session s) {
+    public String token(Session s) {
         return board.token(s);
     }
 
-    static Map<String, Sticky> byId(BoardSnapshot snap) {
+    public static Map<String, Sticky> byId(BoardSnapshot snap) {
         Map<String, Sticky> byId = new HashMap<>();
         if (snap != null) snap.stickies().forEach(x -> byId.put(x.id, x));
         return byId;
     }
 
-    static Map<String, Integer> voteCounts(Session s) {
+    public static Map<String, Integer> voteCounts(Session s) {
         Map<String, Integer> votes = new HashMap<>();
         s.hotspotVotes.values().forEach(list -> list.forEach(id -> votes.merge(id, 1, Integer::sum)));
         return votes;
     }
 
     /** The Discord id of the participant whose Miro account wrote the sticky, if they joined with it. */
-    static String authorDiscordId(Session s, Sticky st) {
+    public static String authorDiscordId(Session s, Sticky st) {
         if (st == null || st.authorMiroId == null) return null;
         return s.participants.values().stream().filter(p -> st.authorMiroId.equals(p.miroUserId)).map(p -> p.discordId).findFirst().orElse(null);
     }
@@ -121,20 +121,20 @@ public class StormKit {
     // ---------------- who may do what ----------------
 
     /** Joined and not only watching: may answer questions and add things. */
-    static boolean takesPart(Session s, String discordId) {
+    public static boolean takesPart(Session s, String discordId) {
         Role r = s.roleOf(discordId);
         return r != null && r != Role.OBSERVER;
     }
 
     /** The facilitator or a domain expert: may accept risks, confirm the wall and fix a locked version. */
-    static boolean leads(Session s, String discordId) {
+    public static boolean leads(Session s, String discordId) {
         Role r = s.roleOf(discordId);
         return r == Role.FACILITATOR || r == Role.DOMAIN_EXPERT;
     }
 
     // ---------------- labels ----------------
 
-    static String shortId(int length) {
+    public static String shortId(int length) {
         return UUID.randomUUID().toString().substring(0, length);
     }
 
@@ -142,11 +142,11 @@ public class StormKit {
         return text.length() <= max ? text : text.substring(0, max - 1) + "…";
     }
 
-    static String modeLabel(Mode mode) {
+    public static String modeLabel(Mode mode) {
         return mode == Mode.NOVICE ? "新手" : "熟悉";
     }
 
-    static String roleLabel(Role role) {
+    public static String roleLabel(Role role) {
         return switch (role) {
             case FACILITATOR -> "主持人";
             case DOMAIN_EXPERT -> "領域專家";
@@ -156,7 +156,7 @@ public class StormKit {
     }
 
     /** What a sticky question's answer button did, as said in the thread. */
-    static String choiceLabel(String choice) {
+    public static String choiceLabel(String choice) {
         return switch (choice) {
             case "merge" -> "合併";
             case "keep" -> "保留";

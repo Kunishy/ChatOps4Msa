@@ -1,4 +1,4 @@
-package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
+package ntou.soselab.chatops4msa.Service.EventStormingService.core;
 
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Session;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Step;

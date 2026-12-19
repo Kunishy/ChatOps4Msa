@@ -1,5 +1,9 @@
-package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
+package ntou.soselab.chatops4msa.Service.EventStormingService.process;
 
+import ntou.soselab.chatops4msa.Service.EventStormingService.board.MiroEditor;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.ButtonResult;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Press;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormKit;
 import net.dv8tion.jda.api.interactions.components.buttons.Button;
 import net.dv8tion.jda.api.interactions.components.selections.StringSelectMenu;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader.BoardSnapshot;
@@ -18,7 +22,7 @@ import java.util.concurrent.CompletableFuture;
  * segment of its timeline, which sets the 主軸, and the facilitator may copy that segment's stickies into a new
  * frame (the wall this session works on). The pure parts (segments, layout, texts) are in {@link StormBridge}.
  */
-class SegmentPicker {
+public class SegmentPicker {
 
     private static final String ALREADY_MOVED = "已經搬過一段了；要換一段的話，先用 /storming undo 收回。";
 
@@ -28,7 +32,7 @@ class SegmentPicker {
     /** The segments may be made in the background: they are stored under the same lock as every action. */
     private final Object lock;
 
-    SegmentPicker(StormKit kit, StormLlm llm, MiroEditor editor, Object lock) {
+    public SegmentPicker(StormKit kit, StormLlm llm, MiroEditor editor, Object lock) {
         this.kit = kit;
         this.llm = llm;
         this.editor = editor;
@@ -36,7 +40,7 @@ class SegmentPicker {
     }
 
     /** Offers the segments of the Big Picture version; without its own timeline, the LLM splits it first. */
-    void offer(Session s, Version v) {
+    public void offer(Session s, Version v) {
         if (StormBridge.llmEvents(v).isEmpty()) {
             kit.msg.post(s, "上一場「" + v.id + "」沒有事件，沒有可以拉近的段落。");
             return;
@@ -53,7 +57,7 @@ class SegmentPicker {
                 TimelinePlan plan = llm.planTimeline(s, v.focus, events, others);
                 List<Sticky> seen = new ArrayList<>(events);
                 seen.addAll(others);
-                if (plan != null) json = StormBridge.withSeen(plan.toJson(), seen);
+                if (plan != null) json = TimelinePlan.withSeen(plan.toJson(), seen);
             } catch (Exception e) {
                 System.out.println("[Storm] segmenting " + v.id + " failed: " + e.getClass().getSimpleName());
             }
@@ -90,7 +94,7 @@ class SegmentPicker {
     }
 
     /** The facilitator picked a segment in the menu: set the 主軸 and show what would be brought over. */
-    String pick(Session s, String actor, int number) {
+    public String pick(Session s, String actor, int number) {
         if (!s.isFacilitator(actor)) return "由主持人選這場要拉近哪一段。";
         if (s.workFrameId != null) return ALREADY_MOVED;
         Version v = kit.store.version(s.sourceVersionId).orElse(null);
@@ -114,7 +118,7 @@ class SegmentPicker {
     }
 
     /** st:{session}:bf:move|skip:{segment}. ([自己寫主軸] opens a form first, see {@link #writeFocus}.) */
-    ButtonResult onButton(Session s, String actor, Press b) {
+    public ButtonResult onButton(Session s, String actor, Press b) {
         if ("move".equals(b.arg(0))) return move(s, actor, b.intArg(1, 0));
         if ("skip".equals(b.arg(0))) {
             if (!s.isFacilitator(actor)) return ButtonResult.reply("由主持人決定要不要搬。");
@@ -124,7 +128,7 @@ class SegmentPicker {
     }
 
     /** The [自己寫主軸] form. */
-    String writeFocus(Session s, String actor, String text) {
+    public String writeFocus(Session s, String actor, String text) {
         if (!s.isFacilitator(actor)) return "主軸由主持人寫。";
         String focus = text == null ? "" : text.replaceAll("\\s+", " ").trim();
         if (focus.isEmpty()) return "主軸是空的，沒有改。";

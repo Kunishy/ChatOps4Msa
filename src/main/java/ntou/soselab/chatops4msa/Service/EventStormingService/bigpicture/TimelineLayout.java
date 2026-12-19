@@ -1,6 +1,7 @@
-package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
+package ntou.soselab.chatops4msa.Service.EventStormingService.bigpicture;
 
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader.Frame;
+import ntou.soselab.chatops4msa.Service.EventStormingService.board.MiroEditor.Label;
 import ntou.soselab.chatops4msa.Service.EventStormingService.llm.TimelinePlan;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Mode;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Sticky;
@@ -35,10 +36,6 @@ public final class TimelineLayout {
     static final double DIVIDER_WIDTH = 12;
 
     public record Move(String id, double x, double y, double fromX, double fromY) {
-    }
-
-    /** A phase title ("title": text) or the line between two phases ("divider": a thin shape); x and y are its center. */
-    public record Label(String kind, String text, double x, double y, double width, double height) {
     }
 
     /** frameId null: the stickies are not in a frame. newWidth/newHeight 0: the frame keeps its size. */

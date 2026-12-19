@@ -329,6 +329,27 @@ public record TimelinePlan(List<Phase> phases, List<Note> off, Map<String, Strin
         return new Phase(p.name, columns, p.scope, p.from, p.to, p.owners, p.outcome, p.cut);
     }
 
+    /** A plan's JSON with the ids it was made from, so later stickies can be told apart from ones it left out. */
+    public static String withSeen(String planJson, Collection<Sticky> seen) {
+        JSONObject o = new JSONObject(planJson);
+        JSONArray ids = new JSONArray();
+        seen.forEach(s -> ids.put(s.id));
+        return o.put("seen", ids).toString();
+    }
+
+    /** Ids the plan was made from; for plans stored without them, every id the plan mentions. */
+    public static Set<String> seen(String planJson, TimelinePlan plan) {
+        Set<String> out = new HashSet<>();
+        JSONArray ids = new JSONObject(planJson).optJSONArray("seen");
+        if (ids != null) for (int i = 0; i < ids.length(); i++) out.add(ids.getString(i));
+        else {
+            out.addAll(plan.eventIdsInOrder());
+            out.addAll(plan.attach().keySet());
+            plan.off().forEach(n -> out.add(n.id()));
+        }
+        return out;
+    }
+
     /** The same plan with these fixes described (the bot's own changes, shown once with the proposal). */
     public TimelinePlan withFixes(List<String> fixes) {
         return copy(phases, questions, fixes);

@@ -1,5 +1,9 @@
-package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
+package ntou.soselab.chatops4msa.Service.EventStormingService.bigpicture;
 
+import ntou.soselab.chatops4msa.Service.EventStormingService.board.MiroEditor;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.ButtonResult;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.SpeechGate;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormKit;
 import net.dv8tion.jda.api.interactions.components.ActionRow;
 import net.dv8tion.jda.api.interactions.components.buttons.Button;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader.BoardSnapshot;
@@ -21,7 +25,7 @@ import java.util.*;
  * reminder until someone presses [展開]; -1 waits for a later step; {@link #PRIVATE_BATCH} goes to the sticky's
  * author in a private message.
  */
-class StickyQuestions {
+public class StickyQuestions {
 
     /** Priority when one sticky has several labels; only the first is asked. */
     private static final List<String> LABEL_PRIORITY = List.of(
@@ -44,7 +48,7 @@ class StickyQuestions {
     private final StormLlm llm;
     private final MiroEditor editor;
 
-    StickyQuestions(StormKit kit, SimilarityService similarity, StormLlm llm, MiroEditor editor) {
+    public StickyQuestions(StormKit kit, SimilarityService similarity, StormLlm llm, MiroEditor editor) {
         this.kit = kit;
         this.similarity = similarity;
         this.llm = llm;
@@ -53,7 +57,7 @@ class StickyQuestions {
 
     // ---------------- 整理重複與雜訊 ----------------
 
-    void cleanup(Session s) {
+    public void cleanup(Session s) {
         if (!SpeechGate.allow(s, SpeechGate.Kind.NOISE_QUESTION)) return;
         BoardSnapshot snap = kit.read(s);
         if (snap == null) return;
@@ -91,7 +95,7 @@ class StickyQuestions {
     }
 
     /** [展開]: the questions only counted in the reminder are asked one by one (privately when they can be). */
-    ButtonResult expand(Session s) {
+    public ButtonResult expand(Session s) {
         BoardSnapshot snap = kit.readQuiet(s);
         Map<String, Sticky> stickies = StormKit.byId(snap);
         Batcher batches = new Batcher(maxBatch(s) + 1);
@@ -109,7 +113,7 @@ class StickyQuestions {
     }
 
     /** The questions put aside for a later step (question, external_system) are asked now, in batches. */
-    void releaseLater(Session s, String label, BoardSnapshot snap) {
+    public void releaseLater(Session s, String label, BoardSnapshot snap) {
         Batcher batches = new Batcher(maxBatch(s) + 1);
         for (Proposal p : s.proposals) {
             if (!"LABEL_LATER".equals(p.kind) || !label.equals(p.label) || p.resolved) continue;
@@ -337,7 +341,7 @@ class StickyQuestions {
     }
 
     /** A button that answers proposal p: st:{session}:p:{proposal}:{choice}. */
-    static Button answerButton(java.util.function.BiFunction<String, String, Button> style, Session s, Proposal p, String choice, String label) {
+    public static Button answerButton(java.util.function.BiFunction<String, String, Button> style, Session s, Proposal p, String choice, String label) {
         return style.apply(StormIds.button(s, "p", p.id, choice), label);
     }
 
@@ -363,7 +367,7 @@ class StickyQuestions {
     // ---------------- answers ----------------
 
     /** Someone pressed an answer to a sticky question (st:{session}:p:{proposal}:{choice}). */
-    ButtonResult answer(Session s, String actor, String actorName, String proposalId, String choice) {
+    public ButtonResult answer(Session s, String actor, String actorName, String proposalId, String choice) {
         Proposal p = s.proposals.stream().filter(x -> x.id.equals(proposalId)).findFirst().orElse(null);
         if (p == null || p.resolved) return ButtonResult.reply("這一題已經處理過了。");
         if (p.privateTo != null && !p.privateTo.equals(actor)) return ButtonResult.reply("這一題是私下問作者的，由作者決定。");

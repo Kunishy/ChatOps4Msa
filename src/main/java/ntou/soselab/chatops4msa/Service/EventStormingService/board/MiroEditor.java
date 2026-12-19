@@ -1,4 +1,4 @@
-package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
+package ntou.soselab.chatops4msa.Service.EventStormingService.board;
 
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.MiroUndoOp;
@@ -97,11 +97,15 @@ public class MiroEditor {
         return id;
     }
 
+    /** A title ("title": text, first line bold) or a thin line ("divider"); x and y are its center. */
+    public record Label(String kind, String text, double x, double y, double width, double height) {
+    }
+
     /**
      * A phase title (text: first line bold) or the line between two phases (a thin dark rectangle), in the
      * frame when frameId is given; undo deletes it.
      */
-    public String createLabel(String token, String boardId, String frameId, TimelineLayout.Label label) {
+    public String createLabel(String token, String boardId, String frameId, Label label) {
         String id;
         if ("divider".equals(label.kind())) {
             id = miro.createRectangle(token, boardId, frameId, "#1a1a1a", label.x(), label.y(), label.width(), label.height());

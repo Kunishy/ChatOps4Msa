@@ -1,13 +1,12 @@
-package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
+package ntou.soselab.chatops4msa.Service.EventStormingService.process;
 
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormKit;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader;
 import ntou.soselab.chatops4msa.Service.EventStormingService.check.StormRules;
 import ntou.soselab.chatops4msa.Service.EventStormingService.llm.TimelinePlan;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Sticky;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.StickyType;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Version;
-import org.json.JSONArray;
-import org.json.JSONObject;
 
 import java.util.*;
 
@@ -87,30 +86,9 @@ public final class StormBridge {
                 .filter(s -> s.type != StickyType.EVENT && eventFrames.contains(String.valueOf(s.parentFrameId))).toList());
     }
 
-    /** A plan's JSON with the ids it was made from, so later stickies can be told apart from ones it left out. */
-    public static String withSeen(String planJson, Collection<Sticky> seen) {
-        JSONObject o = new JSONObject(planJson);
-        JSONArray ids = new JSONArray();
-        seen.forEach(s -> ids.put(s.id));
-        return o.put("seen", ids).toString();
-    }
-
-    /** Ids the plan was made from; for plans stored without them, every id the plan mentions. */
-    static Set<String> seen(String planJson, TimelinePlan plan) {
-        Set<String> out = new HashSet<>();
-        JSONArray ids = new JSONObject(planJson).optJSONArray("seen");
-        if (ids != null) for (int i = 0; i < ids.length(); i++) out.add(ids.getString(i));
-        else {
-            out.addAll(plan.eventIdsInOrder());
-            out.addAll(plan.attach().keySet());
-            plan.off().forEach(n -> out.add(n.id()));
-        }
-        return out;
-    }
-
     public static List<Segment> segments(Version v, String planJson, Map<String, Integer> votes) {
         TimelinePlan plan = TimelinePlan.fromJson(planJson);
-        Set<String> seen = seen(planJson, plan);
+        Set<String> seen = TimelinePlan.seen(planJson, plan);
         Map<String, Sticky> byId = new LinkedHashMap<>();
         v.stickies.forEach(s -> byId.put(s.id, s));
 

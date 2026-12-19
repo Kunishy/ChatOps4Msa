@@ -1,5 +1,13 @@
-package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
+package ntou.soselab.chatops4msa.Service.EventStormingService.session;
 
+import ntou.soselab.chatops4msa.Service.EventStormingService.bigpicture.StickyQuestions;
+import ntou.soselab.chatops4msa.Service.EventStormingService.bigpicture.TimelineStep;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.ButtonResult;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Press;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.SpeechGate;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormKit;
+import ntou.soselab.chatops4msa.Service.EventStormingService.design.StormDesignService;
+import ntou.soselab.chatops4msa.Service.EventStormingService.process.StormFlowService;
 import net.dv8tion.jda.api.interactions.components.buttons.Button;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader.BoardSnapshot;
 import ntou.soselab.chatops4msa.Service.EventStormingService.check.StormRules;
@@ -15,9 +23,9 @@ import java.util.*;
  * Big Picture and Process Modelling; Software Design and the flow diagram are their own services). Also the
  * brainstorm polling that offers to end Brainstorming when new stickies slow down.
  */
-class StepRunner {
+public class StepRunner {
 
-    static final int HOTSPOT_VOTES = 3;
+    public static final int HOTSPOT_VOTES = 3;
     private static final int WALL_PART = 8;
 
     private final StormKit kit;

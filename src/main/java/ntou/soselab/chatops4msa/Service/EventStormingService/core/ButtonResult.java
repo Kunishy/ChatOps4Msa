@@ -1,4 +1,4 @@
-package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
+package ntou.soselab.chatops4msa.Service.EventStormingService.core;
 
 /**
  * What the Discord listener does after a button or a form: a reply only the presser sees, a line added to the

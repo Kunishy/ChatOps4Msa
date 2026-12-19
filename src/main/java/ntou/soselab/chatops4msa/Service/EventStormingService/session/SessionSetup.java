@@ -1,5 +1,8 @@
-package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
+package ntou.soselab.chatops4msa.Service.EventStormingService.session;
 
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.ButtonResult;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Press;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormKit;
 import net.dv8tion.jda.api.interactions.components.buttons.Button;
 import net.dv8tion.jda.api.interactions.components.selections.StringSelectMenu;
 import ntou.soselab.chatops4msa.Service.EventStormingService.discord.StormIds;
@@ -17,7 +20,7 @@ import java.util.Map;
  * Opening a session and who is in it: the opening card and demo image, joining, roles, and the vote on
  * novice or familiar mode.
  */
-class SessionSetup {
+public class SessionSetup {
 
     private final StormKit kit;
     private final MiroClient miro;
@@ -163,7 +166,7 @@ class SessionSetup {
             s.participants.put(person[0], p);
             added.add(person[0]);
         }
-        String skipped = already.isEmpty() ? "" : "（" + String.join("、", already) + " 已經在這一場）";
+        String skipped = already.isEmpty() ? "" : "（" + StormKit.truncate(String.join("、", already), 300) + " 已經在這一場）";
         if (added.isEmpty()) return "選的人都已經在這一場了" + skipped + "。";
         kit.store.save(s);
         kit.store.log(s.id, actor, "storm_add_people", Map.of("added", added));
@@ -238,7 +241,7 @@ class SessionSetup {
         return ButtonResult.done("→ 投票結束：這場用" + StormKit.modeLabel(s.mode) + "模式");
     }
 
-    static boolean modeDecided(Session s) {
+    public static boolean modeDecided(Session s) {
         return s.decisions.stream().anyMatch(d -> "MODE".equals(d.type));
     }
 

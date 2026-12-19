@@ -1,5 +1,13 @@
-package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
+package ntou.soselab.chatops4msa.Service.EventStormingService.chat;
 
+import ntou.soselab.chatops4msa.Service.EventStormingService.board.MiroEditor;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.ButtonResult;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Press;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormKit;
+import ntou.soselab.chatops4msa.Service.EventStormingService.session.SessionSetup;
+import ntou.soselab.chatops4msa.Service.EventStormingService.session.StepGuide;
+import ntou.soselab.chatops4msa.Service.EventStormingService.session.StepRunner;
+import ntou.soselab.chatops4msa.Service.EventStormingService.session.StormOpening;
 import net.dv8tion.jda.api.interactions.components.buttons.Button;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader.BoardSnapshot;
 import ntou.soselab.chatops4msa.Service.EventStormingService.check.StormRules;
@@ -24,7 +32,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Nothing here records who asked or who raised a concern: the action log gets no actor, and the undo record of
  * an anonymous Hot Spot has none either (so only the facilitator can undo it).
  */
-class PrivateChat {
+public class PrivateChat {
 
     /** A drafted Hot Spot waiting for its writer's button; in memory only, so a restart forgets it. */
     private record Draft(String id, String sessionId, String text, String ownerId, long at) {
@@ -42,7 +50,7 @@ class PrivateChat {
     private final Map<String, Draft> drafts = new ConcurrentHashMap<>();
 
     /** lock: the StormingService, held while reading or changing a session; never held during LLM or Miro calls. */
-    PrivateChat(StormKit kit, PrivateChatLlm llm, MiroEditor editor, Object lock) {
+    public PrivateChat(StormKit kit, PrivateChatLlm llm, MiroEditor editor, Object lock) {
         this.kit = kit;
         this.llm = llm;
         this.editor = editor;
@@ -50,7 +58,7 @@ class PrivateChat {
     }
 
     /** Open sessions this person joined or runs, newest first. */
-    static List<Session> sessionsOf(Collection<Session> sessions, String discordId) {
+    public static List<Session> sessionsOf(Collection<Session> sessions, String discordId) {
         return sessions.stream()
                 .filter(s -> s.step != Step.CLOSED)
                 .filter(s -> s.participants.containsKey(discordId) || discordId.equals(s.facilitatorId))
@@ -61,7 +69,7 @@ class PrivateChat {
     // ---------------- 會議導航 ----------------
 
     /** Where the person's newest open session is and what waits for them. Call with the lock held. */
-    String status(String discordId) {
+    public String status(String discordId) {
         List<Session> mine = sessionsOf(kit.store.active(), discordId);
         if (mine.isEmpty()) return NOT_IN_SESSION;
         Session s = mine.get(0);
@@ -109,7 +117,7 @@ class PrivateChat {
     // ---------------- 私下問問題 ----------------
 
     /** A private answer, grounded in the person's newest open session and its board when there is one. */
-    ChatReply answer(String discordId, String question) {
+    public ChatReply answer(String discordId, String question) {
         Session live;
         String session;
         synchronized (lock) {
@@ -172,7 +180,7 @@ class PrivateChat {
     // ---------------- 匿名提出疑問 ----------------
 
     /** A draft Hot Spot for the concern, with [不具名貼出] [不要貼]; nothing is posted until the person presses. */
-    ChatReply concern(String discordId, String text) {
+    public ChatReply concern(String discordId, String text) {
         Session live;
         List<String> names;
         synchronized (lock) {
@@ -203,7 +211,7 @@ class PrivateChat {
     }
 
     /** st:{session}:anon:{draft}:post|drop, pressed in the private message. Runs with the lock held. */
-    ButtonResult onAnon(Session s, String actor, Press b) {
+    public ButtonResult onAnon(Session s, String actor, Press b) {
         Draft d = drafts.get(b.arg(0));
         if (d == null || !d.sessionId().equals(s.id) || !d.ownerId().equals(actor))
             return new ButtonResult("這份草稿已經失效（可能已經處理過，或 bot 重新啟動過），要提出的話請再傳一次。", null, true);

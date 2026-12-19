@@ -1,5 +1,11 @@
-package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
+package ntou.soselab.chatops4msa.Service.EventStormingService.design;
 
+import ntou.soselab.chatops4msa.Service.EventStormingService.board.MiroEditor;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.ButtonResult;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Press;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.SpeechGate;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormKit;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormMessenger;
 import net.dv8tion.jda.api.interactions.components.buttons.Button;
 import net.dv8tion.jda.api.utils.FileUpload;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader;
@@ -358,7 +364,7 @@ public class StormDesignService {
                 sb.append("\n- 跨界 Command「").append(l.from().text).append("」：API 草稿 `POST /")
                         .append(l.from().text.replaceAll("\\s+", "-")).append("`（").append(l.fromContext()).append(" → ").append(l.toContext()).append("）");
         }
-        sb.append("\n\nContext 關係圖：\n").append(StormExporter.mermaid(s.contexts, cross));
+        sb.append("\n\nContext 關係圖：\n").append(contextMap(s.contexts, cross));
         msg.post(s, sb.toString());
         store.save(s);
         return "已新增 Context「" + name + "」。";
@@ -394,5 +400,24 @@ public class StormDesignService {
         return "已匯出 " + stories.size() + " 則草稿。";
     }
 
-
+    /** Mermaid flowchart: one node per context, one edge per cross-context link. */
+    private static String contextMap(List<BoundedContext> contexts, List<StormRules.CrossLink> crossLinks) {
+        StringBuilder sb = new StringBuilder("```mermaid\nflowchart LR\n");
+        Map<String, String> ids = new LinkedHashMap<>();
+        int n = 1;
+        for (BoundedContext c : contexts) {
+            String id = "C" + n++;
+            ids.put(c.name, id);
+            sb.append("  ").append(id).append("[\"").append(c.name.replace("\"", "'")).append("\"]\n");
+        }
+        Set<String> seen = new HashSet<>();
+        for (StormRules.CrossLink l : crossLinks) {
+            String label = l.from() == null ? "" : l.from().text.replace("\"", "'");
+            String key = l.fromContext() + "|" + l.toContext() + "|" + label;
+            if (!seen.add(key)) continue;
+            sb.append("  ").append(ids.get(l.fromContext())).append(" -- \"").append(label).append("\" --> ")
+                    .append(ids.get(l.toContext())).append("\n");
+        }
+        return sb.append("```\n").toString();
+    }
 }

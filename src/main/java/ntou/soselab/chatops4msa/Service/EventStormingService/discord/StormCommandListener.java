@@ -1,6 +1,12 @@
 package ntou.soselab.chatops4msa.Service.EventStormingService.discord;
 
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.ButtonResult;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Press;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormKit;
+import ntou.soselab.chatops4msa.Service.EventStormingService.session.StormOpening;
+import ntou.soselab.chatops4msa.Service.EventStormingService.session.StormingService;
 import net.dv8tion.jda.api.Permission;
+import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.User;
@@ -26,11 +32,6 @@ import net.dv8tion.jda.api.interactions.modals.Modal;
 import net.dv8tion.jda.api.interactions.modals.ModalMapping;
 import net.dv8tion.jda.api.requests.restaction.interactions.ReplyCallbackAction;
 import net.dv8tion.jda.api.utils.FileUpload;
-import ntou.soselab.chatops4msa.Service.EventStormingService.flow.ButtonResult;
-import ntou.soselab.chatops4msa.Service.EventStormingService.flow.Press;
-import ntou.soselab.chatops4msa.Service.EventStormingService.flow.StormKit;
-import ntou.soselab.chatops4msa.Service.EventStormingService.flow.StormOpening;
-import ntou.soselab.chatops4msa.Service.EventStormingService.flow.StormingService;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Role;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Session;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Stage;
@@ -39,6 +40,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -98,9 +100,13 @@ public class StormCommandListener extends ListenerAdapter {
             case "storming join" -> {
                 // the facilitator picks people from the server; anyone else joins themselves
                 if (s.isFacilitator(user.getId())) {
-                    EntitySelectMenu people = EntitySelectMenu.create(StormIds.menu(StormIds.PEOPLE_MENU, s), EntitySelectMenu.SelectTarget.USER)
-                            .setPlaceholder("選要加進這一場的人（可多選）").setRequiredRange(1, 25).build();
-                    event.reply("從這個伺服器選要加進「" + s.name + "」的人。選了就直接加入，bot 會在討論串 @ 他們。")
+                    // Discord lets a menu take at most 25 picks: a role counts as one and brings everyone in it,
+                    // and the menu stays, so the next 25 can be picked with it again
+                    EntitySelectMenu people = EntitySelectMenu.create(StormIds.menu(StormIds.PEOPLE_MENU, s),
+                                    EntitySelectMenu.SelectTarget.USER, EntitySelectMenu.SelectTarget.ROLE)
+                            .setPlaceholder("選人或身分組（選身分組會加入裡面所有人）").setRequiredRange(1, 25).build();
+                    event.reply("從這個伺服器選要加進「" + s.name + "」的人。選了就直接加入，bot 會在討論串 @ 他們。\n"
+                                    + "一次最多選 25 個。人多的話可以直接選身分組（會加入裡面所有人），或選完再用這個選單選下一批。")
                             .addActionRow(people).addActionRow(StormingService.miroLinkButton(s)).setEphemeral(true).queue();
                 } else {
                     event.reply(storm.join(s, user.getId(), user.getName(), null, null))
@@ -125,8 +131,8 @@ public class StormCommandListener extends ListenerAdapter {
             case "storming history" -> event.reply(storm.history(s)).setEphemeral(true).queue();
             case "storming timeline arrange" -> async(event, () -> storm.timelineArrange(s, user.getId()));
             case "storming uml" -> {
-                OptionMapping roles = event.getOption("roles");
-                async(event, () -> storm.flowDraft(s, user.getId(), roles == null ? null : roles.getAsInt()));
+                String roles = str(event, "roles");
+                async(event, () -> storm.flowDraft(s, user.getId(), roles));
             }
             case "storming agg propose" -> async(event, () -> storm.aggPropose(s, user.getId()));
             case "storming agg canvas" -> async(event, () -> storm.aggCanvas(s, user.getId(), str(event, "name")));
@@ -145,7 +151,8 @@ public class StormCommandListener extends ListenerAdapter {
         String name = str(event, "name");
         String board = str(event, "board");
         String focus = str(event, "focus");
-        String source = str(event, "source");
+        // only Software Design continues from a locked version; /storming start always starts fresh for now
+        String source = design ? str(event, "source") : null;
         Stage stage = design ? Stage.DESIGN : StormOpening.parseType(str(event, "type"));
         if (stage == null) {
             event.reply("請選這場的類型：Big Picture、Process Modelling 或 Software Design。").setEphemeral(true).queue();
@@ -216,6 +223,22 @@ public class StormCommandListener extends ListenerAdapter {
 
         if (b.is("miro")) {
             pickMiroAccount(event, s, actor);
+            return;
+        }
+
+        // [填參與角色] under a flow chart: who takes part, then the AI puts every step in one of them
+        if (b.is("fl") && "roles".equals(b.arg(1))) {
+            if (!s.isFacilitator(actor)) {
+                event.reply("參與角色由主持人填。").setEphemeral(true).queue();
+                return;
+            }
+            TextInput.Builder roles = TextInput.create("reason", "這個流程有哪些人參與？", TextInputStyle.PARAGRAPH)
+                    .setPlaceholder("例如：HR、候選人、面試官（用頓號、逗號或換行分開）。只寫數字就讓 AI 自己取名；清空改回照白板。")
+                    .setRequired(false).setMaxLength(300);
+            String now = storm.flowRolesPrefill(s, b.arg(0));
+            if (!now.isBlank()) roles.setValue(StormKit.truncate(now, 300));
+            event.replyModal(Modal.create(StormIds.modal(s, "fl", b.arg(0), "roles"), "參與角色")
+                    .addComponents(ActionRow.of(roles.build())).build()).queue();
             return;
         }
 
@@ -309,7 +332,9 @@ public class StormCommandListener extends ListenerAdapter {
             String r = storm.onModal(found.get(), event.getUser().getId(), event.getUser().getName(), parts, text);
             // the 主軸 form keeps the segment menu: a segment can still be picked to bring its stickies over
             if (b.is("bf")) editMessage(message, "→ " + event.getUser().getName() + " 自己寫了主軸", false, null);
-            else editMessage(message, "→ " + event.getUser().getName() + "：" + ("modify".equals(b.arg(1)) ? "修改" : "拒絕"), true, null);
+            else if (b.is("fl")) {
+                // the roles form posts a new draft below; this one is left as it is
+            } else editMessage(message, "→ " + event.getUser().getName() + "：" + ("modify".equals(b.arg(1)) ? "修改" : "拒絕"), true, null);
             event.getHook().sendMessage(r).queue();
         });
     }
@@ -392,14 +417,37 @@ public class StormCommandListener extends ListenerAdapter {
             event.reply("這個選單已失效。").setEphemeral(true).queue();
             return;
         }
-        List<String[]> people = new ArrayList<>();
+        Map<String, String> people = new LinkedHashMap<>();   // discord id → name
         for (User u : event.getMentions().getUsers())
-            if (!u.isBot()) people.add(new String[]{u.getId(), u.getName()});
-        if (people.isEmpty()) {
-            event.reply("選到的都是 bot，沒有加任何人。").setEphemeral(true).queue();
+            if (!u.isBot()) people.put(u.getId(), u.getName());
+        List<net.dv8tion.jda.api.entities.Role> roles = event.getMentions().getRoles();
+        if (roles.isEmpty()) {
+            event.reply(people.isEmpty() ? "選到的都是 bot，沒有加任何人。" : storm.addPeople(found.get(), event.getUser().getId(), pairs(people)))
+                    .setEphemeral(true).queue();
             return;
         }
-        event.reply(storm.addPeople(found.get(), event.getUser().getId(), people)).setEphemeral(true).queue();
+        // the members of a role have to be loaded from Discord (they are not all cached), so off the event thread
+        Guild guild = event.getGuild();
+        event.deferReply(true).queue();
+        workers.submit(() -> {
+            String r;
+            try {
+                for (net.dv8tion.jda.api.entities.Role role : roles)
+                    for (Member m : (role.isPublicRole() ? guild.loadMembers() : guild.findMembersWithRoles(role)).get())
+                        if (!m.getUser().isBot()) people.putIfAbsent(m.getId(), m.getUser().getName());
+                r = people.isEmpty() ? "選到的身分組裡沒有人（bot 不算），沒有加任何人。"
+                        : storm.addPeople(found.get(), event.getUser().getId(), pairs(people));
+            } catch (Exception e) {
+                r = "讀不到身分組的成員：" + e.getMessage();
+            }
+            event.getHook().sendMessage(r).queue();
+        });
+    }
+
+    private static List<String[]> pairs(Map<String, String> people) {
+        List<String[]> out = new ArrayList<>();
+        people.forEach((id, name) -> out.add(new String[]{id, name}));
+        return out;
     }
 
     /** "看其他白板的例子": only the person who picked sees the image. */

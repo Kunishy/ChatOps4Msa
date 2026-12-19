@@ -1,5 +1,9 @@
-package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
+package ntou.soselab.chatops4msa.Service.EventStormingService.bigpicture;
 
+import ntou.soselab.chatops4msa.Service.EventStormingService.board.MiroEditor;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.ButtonResult;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Press;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormKit;
 import net.dv8tion.jda.api.interactions.components.ActionRow;
 import net.dv8tion.jda.api.interactions.components.buttons.Button;
 import net.dv8tion.jda.api.interactions.components.selections.StringSelectMenu;
@@ -22,26 +26,26 @@ import java.util.function.Function;
  * the events in each, and posts it; the facilitator merges or splits phases with the menus, people answer the
  * questions only they can, and nothing on the board moves until the facilitator presses [全部照這樣，套用到白板].
  */
-class TimelineStep {
+public class TimelineStep {
 
     private final StormKit kit;
     private final StormLlm llm;
     private final MiroEditor editor;
 
-    TimelineStep(StormKit kit, StormLlm llm, MiroEditor editor) {
+    public TimelineStep(StormKit kit, StormLlm llm, MiroEditor editor) {
         this.kit = kit;
         this.llm = llm;
         this.editor = editor;
     }
 
     /** /storming timeline arrange. */
-    String arrange(Session s, String actor) {
+    public String arrange(Session s, String actor) {
         if (!StormKit.takesPart(s, actor)) return "請先 /storming join 再排時間軸。";
         return propose(s);
     }
 
     /** Cuts, orders and posts a new proposal; an older open proposal is replaced. */
-    String propose(Session s) {
+    public String propose(Session s) {
         if (s.stage == Stage.DESIGN) return "Software Design 不需要排時間軸。";
         BoardSnapshot snap = kit.read(s);
         if (snap == null) return "讀不到白板。";
@@ -56,7 +60,7 @@ class TimelineStep {
         List<Sticky> seen = new ArrayList<>(events);
         seen.addAll(others);
         s.proposals.stream().filter(x -> "TIMELINE".equals(x.kind) && !x.resolved).forEach(x -> x.resolved = true);
-        post(s, snap, StormBridge.withSeen(plan.toJson(), seen), null, plan.fixes());
+        post(s, snap, TimelinePlan.withSeen(plan.toJson(), seen), null, plan.fixes());
         kit.store.save(s);
         return "已提出時間軸，請主持人決定。";
     }
@@ -120,7 +124,7 @@ class TimelineStep {
     }
 
     /** Merge or split from the menus: a new proposal replaces the old one. Only the facilitator decides the cut. */
-    String menu(Session s, String actor, String proposalId, String what, int k) {
+    public String menu(Session s, String actor, String proposalId, String what, int k) {
         Proposal p = open(s, proposalId);
         if (p == null) return "這個時間軸提案已經處理過了。";
         if (!s.isFacilitator(actor)) return "怎麼切由主持人決定；有意見可以在討論串說。";
@@ -148,7 +152,7 @@ class TimelineStep {
     }
 
     /** st:{session}:tl:{proposal}:apply | cancel | q:{question}:{phase}. */
-    ButtonResult onButton(Session s, String actor, String actorName, Press b) {
+    public ButtonResult onButton(Session s, String actor, String actorName, Press b) {
         Proposal p = open(s, b.arg(0));
         if (p == null) return ButtonResult.reply("這個時間軸提案已經處理過了。");
         if ("q".equals(b.arg(1)) && b.args().size() > 3)
@@ -225,7 +229,7 @@ class TimelineStep {
         }
         s.timelineLabels = new ArrayList<>();
         int labelsFailed = 0;
-        for (TimelineLayout.Label label : layout.labels()) {
+        for (MiroEditor.Label label : layout.labels()) {
             try {
                 String created = editor.createLabel(token, s.boardId, layout.frameId(), label);
                 if (created != null) s.timelineLabels.add(created);
@@ -252,7 +256,7 @@ class TimelineStep {
     }
 
     /** The pivotal events of the applied timeline that are still on the board. */
-    static List<String> pivotalTexts(Session s, BoardSnapshot snap) {
+    public static List<String> pivotalTexts(Session s, BoardSnapshot snap) {
         if (s.timeline == null || snap == null) return List.of();
         Map<String, Sticky> byId = StormKit.byId(snap);
         try {

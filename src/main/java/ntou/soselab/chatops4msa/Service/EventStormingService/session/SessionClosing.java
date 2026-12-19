@@ -1,5 +1,10 @@
-package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
+package ntou.soselab.chatops4msa.Service.EventStormingService.session;
 
+import ntou.soselab.chatops4msa.Service.EventStormingService.board.MiroEditor;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.ButtonResult;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Press;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormKit;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormMessenger;
 import net.dv8tion.jda.api.interactions.components.buttons.Button;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader.BoardSnapshot;
 import ntou.soselab.chatops4msa.Service.EventStormingService.discord.StormIds;
@@ -15,7 +20,7 @@ import java.util.*;
  * questions nobody could answer) must be claimed or accepted as a risk by name, and unanswered questions too.
  * Closing locks a version that the next session can continue from.
  */
-class SessionClosing {
+public class SessionClosing {
 
     private final StormKit kit;
     private final StormLlm llm;
@@ -175,7 +180,8 @@ class SessionClosing {
             json = "{}";
         }
         String base = s.stage == Stage.BIG_PICTURE ? "big-picture" : s.stage == Stage.PROCESS ? "process-level" : "software-design";
-        kit.msg.postFiles(s, "已鎖定為「" + v.id + "」，之後不能再新增；下一場可以用 `來源:" + v.id + "` 接續。",
+        String next = s.stage == Stage.PROCESS ? "要接著做 Software Design，可以用 `/storming design start source:" + v.id + "`。" : "";
+        kit.msg.postFiles(s, "已鎖定為「" + v.id + "」，之後不能再新增。" + next,
                 List.of(StormMessenger.file(base + ".json", json), StormMessenger.file(base + ".md", StormExporter.markdown(v, votes))));
         if (summary != null && (!summary.decisionCandidates().isEmpty() || !summary.termCandidates().isEmpty())) {
             StringBuilder sb = new StringBuilder("以下是我從討論中看到、可能是決定或名詞定義的句子，請確認後再寫進文件：");

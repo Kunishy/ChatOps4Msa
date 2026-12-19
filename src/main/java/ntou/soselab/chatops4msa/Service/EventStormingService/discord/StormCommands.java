@@ -51,8 +51,7 @@ public final class StormCommands {
                                 .addOption(OptionType.STRING, "name", "場次名稱，例如「招募 Big Picture」", true)
                                 .addOption(OptionType.STRING, "board", "Miro board ID（網址 /board/ 後面那段）", true)
                                 .addOptions(typeOption(), templateOption())
-                                .addOption(OptionType.STRING, "focus", "主軸：一句會議重點；沒寫就不檢查超出範圍", false)
-                                .addOption(OptionType.STRING, "source", "接續的上一場版本，例如「招募 Big Picture v1」", false),
+                                .addOption(OptionType.STRING, "focus", "主軸：一句會議重點；沒寫就不檢查超出範圍", false),
                         new SubcommandData("join", "加入這一場；主持人用來從伺服器選人加進來（加入就表示同意被記錄）"),
                         new SubcommandData("role", "指定角色（主持人限定）")
                                 .addOption(OptionType.USER, "user", "要指定的人", true)
@@ -62,8 +61,8 @@ public final class StormCommands {
                         new SubcommandData("history", "列出可以還原的動作"),
                         new SubcommandData("reset", "清除所有 EventStorming 紀錄（伺服器管理員限定；先移到備份資料夾，不會直接刪掉）"),
                         new SubcommandData("uml", "照事件牆的順序畫流程圖（UML 活動圖），大家確認後畫到白板（Process Modelling）")
-                                .addOptions(new OptionData(OptionType.INTEGER, "roles",
-                                        "這個流程有幾個人（角色）參與，AI 依人數分配泳道；0 改回照白板寫的（主持人）", false).setRequiredRange(0, 10)),
+                                .addOptions(new OptionData(OptionType.STRING, "roles",
+                                        "參與的角色，例如「HR、候選人、面試官」，AI 把每一步分給他們；只寫數字就讓 AI 取名；0 改回照白板（主持人）", false).setMaxLength(300)),
                         new SubcommandData("fix", "對鎖定的版本做小修正並保留紀錄")
                                 .addOption(OptionType.STRING, "content", "修正內容", true))
                 .addSubcommandGroups(

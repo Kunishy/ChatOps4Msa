@@ -1,4 +1,4 @@
-package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
+package ntou.soselab.chatops4msa.Service.EventStormingService.session;
 
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Step;
 
@@ -26,7 +26,7 @@ public final class StepGuide {
             case PM_EVENTS -> "把這一段的事件寫細，貼在 bot 開的框裡。這段時間 bot 只記錄、不說話。";
             case PM_TRIGGERS -> "替每個事件補上造成它的 Command（藍色，貼在事件左邊）、按的人（黃色）、看的資料（綠色）和自動規則（紫色）。bot 會列出還缺的。";
             case PM_EXCEPTIONS -> "想想出錯、取消、逾時的時候會怎樣，補上事件或 Hot Spot，回答 bot 的缺口問題。";
-            case PM_FLOW -> "看 bot 畫的流程圖，回答分岔要怎麼走，主持人決定要不要畫到白板。主持人可以用 /storming uml roles:人數 說這個流程有幾個人參與，讓 AI 分配誰做哪一步。";
+            case PM_FLOW -> "看 bot 畫的流程圖，回答分岔要怎麼走，主持人決定要不要畫到白板。主持人可以按流程圖下的［填參與角色］寫出有哪些人（例如 HR、候選人、面試官），讓 AI 分配誰做哪一步。";
             case PM_CONFIRM -> "領域專家逐段確認事件牆，確認後按按鈕。";
             case SD_REVIEW -> "一起回顧上一場鎖定的事件牆，有問題先提出來。";
             case SD_AGGREGATES -> "看 bot 提出的 Aggregate 候選和理由，主持人逐群接受、修改或拒絕。";

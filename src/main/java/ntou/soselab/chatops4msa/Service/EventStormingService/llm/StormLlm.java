@@ -459,35 +459,66 @@ public class StormLlm {
     }
 
     /**
-     * The facilitator said how many people take part in the process: the LLM makes up that many roles and puts
-     * each step a person does in one. check (FlowCharts.checkRoles) says what it fixed, or null when unusable.
+     * Puts each step a person does in one role (a lane). names: the roles the facilitator wrote, the only ones
+     * allowed; null: the facilitator only said how many (roles), and the LLM makes up that many.
+     * check (FlowRoles.checkRoles) says what it fixed, or null when unusable. One more try when the answer
+     * has too many or too few roles, or names a role the facilitator did not write.
      */
-    public JSONObject draftFlowRoles(Session session, int roles, String columns, String assign,
+    public JSONObject draftFlowRoles(Session session, int roles, List<String> names, String columns, String assign,
                                      java.util.function.Function<JSONObject, String> check) {
+        boolean named = names != null && !names.isEmpty();
         Map<String, String> values = ctx.base(session);
         values.put("roles", String.valueOf(roles));
+        values.put("names", named ? String.join("、", names) : "");
         values.put("columns", columns);
         values.put("assign", assign);
         values.put("note", "");
-        JSONObject short_ = null;   // usable but with fewer roles than asked: kept in case the second try is worse
+        values.put("rule", named ? "角色只能用 <names> 裡的名稱，一字不差。" : "角色要剛好 " + roles + " 個。");
+        JSONObject fallback = null;   // usable but not quite what was asked: kept in case the second try is worse
+        int fallbackScore = Integer.MIN_VALUE;
         for (int attempt = 1; ; attempt++) {
             Raw raw = call(session, "flow_roles", values);
-            if (raw == null) return short_;
+            if (raw == null) return fallback;
             String summary = check.apply(raw.json);
             int filled = filledRoles(raw.json);
-            boolean tooMany = summary == null && filled > roles;
-            boolean tooFew = summary != null && filled < roles;
-            boolean again = attempt == 1 && (tooMany || tooFew);
+            List<String> off = named ? offList(raw.json, names) : List.of();
+            boolean tooMany = !named && summary == null && filled > roles;
+            boolean tooFew = !named && summary != null && filled < roles;
+            boolean offNames = summary != null && !off.isEmpty();
+            boolean again = attempt == 1 && (tooMany || tooFew || offNames);
             raw.log(callLog, session, (summary == null ? "unusable: " + (tooMany ? filled + " roles for " + roles : "no roles")
-                    : (tooFew ? "short: " + filled + " of " + roles + " roles, " : "ok: ") + summary) + (again ? ", asking again" : ""));
-            if (summary != null && !tooFew) return raw.json;
-            if (summary != null && (short_ == null || filled > filledRoles(short_))) short_ = raw.json;
-            if (!again) return short_;
-            // one more try; merging or splitting roles in code would put steps with the wrong people
-            values.put("note", tooMany
+                    : (tooFew ? "short: " + filled + " of " + roles + " roles, "
+                    : offNames ? "not given: " + String.join(", ", off) + ", " : "ok: ") + summary) + (again ? ", asking again" : ""));
+            if (summary != null && !tooFew && !offNames) return raw.json;
+            int score = named ? -off.size() : filled;
+            if (summary != null && score > fallbackScore) {
+                fallback = raw.json;
+                fallbackScore = score;
+            }
+            if (!again) return fallback;
+            // one more try; merging, splitting or renaming roles in code would put steps with the wrong people
+            values.put("note", offNames
+                    ? "（你上一次用了主持人沒寫的角色：" + String.join("、", off) + "。只能用 <names> 裡的角色，名稱一字不差。）"
+                    : tooMany
                     ? "（你上一次分出了 " + filled + " 個角色，比 " + roles + " 個多。請把職責相近的合併。）"
                     : "（你上一次只分出 " + filled + " 個有事件的角色，比 " + roles + " 個少。請把事情最多的角色依工作拆開，每個角色至少一個事件。）");
         }
+    }
+
+    /** Role names in the answer that are not one of the names given (ignoring case and spaces). */
+    private static List<String> offList(JSONObject out, List<String> names) {
+        Set<String> given = new HashSet<>();
+        names.forEach(n -> given.add(n.replaceAll("\\s+", "").toLowerCase()));
+        List<String> off = new ArrayList<>();
+        JSONArray rs = out == null ? null : out.optJSONArray("roles");
+        if (rs != null) for (int i = 0; i < rs.length(); i++) {
+            JSONObject r = rs.optJSONObject(i);
+            String name = r == null ? "" : r.optString("name").trim();
+            JSONArray steps = r == null ? null : r.optJSONArray("steps");
+            if (!name.isEmpty() && steps != null && !steps.isEmpty() && !given.contains(name.replaceAll("\\s+", "").toLowerCase()))
+                off.add(name);
+        }
+        return off;
     }
 
     /** Roles in the LLM's answer that got at least one step. */

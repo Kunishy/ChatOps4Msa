@@ -1,5 +1,8 @@
-package ntou.soselab.chatops4msa.Service.EventStormingService.flow;
+package ntou.soselab.chatops4msa.Service.EventStormingService.session;
 
+import ntou.soselab.chatops4msa.Service.EventStormingService.design.AggregateCanvases;
+import ntou.soselab.chatops4msa.Service.EventStormingService.process.FlowPaths;
+import ntou.soselab.chatops4msa.Service.EventStormingService.process.FlowText;
 import ntou.soselab.chatops4msa.Service.EventStormingService.check.StormRules;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.*;
 
@@ -62,9 +65,9 @@ public final class StormExporter {
                         .append(asked.isEmpty() ? "" : "；待確認：" + String.join("；", asked)).append("\n");
             }
         }
-        FlowChart flow = v.flows == null ? null : FlowCharts.latest(v.flows);
+        FlowChart flow = v.flows == null ? null : FlowPaths.latest(v.flows);
         if (flow != null)
-            sb.append("\n").append(FlowCharts.markdown(flow, "流程圖：" + flow.name + "（" + ("DRAWN".equals(flow.status) ? "已畫到白板" : "草稿") + "）"));
+            sb.append("\n").append(FlowText.markdown(flow, "流程圖：" + flow.name + "（" + ("DRAWN".equals(flow.status) ? "已畫到白板" : "草稿") + "）"));
         if (!v.contexts.isEmpty()) {
             sb.append("\n## Bounded Context\n\n");
             for (BoundedContext c : v.contexts) sb.append("- ").append(c.name).append("：").append(String.join("、", c.groupNames)).append("\n");
@@ -76,26 +79,5 @@ public final class StormExporter {
                     .append(d.privately ? "（作者私下決定）\n"
                             : (d.reason == null ? "" : "（理由：" + d.reason + "）") + " by <@" + d.byDiscordId + ">\n");
         return sb.toString();
-    }
-
-    /** Mermaid flowchart: one node per context, one edge per cross-context link. */
-    public static String mermaid(List<BoundedContext> contexts, List<StormRules.CrossLink> crossLinks) {
-        StringBuilder sb = new StringBuilder("```mermaid\nflowchart LR\n");
-        Map<String, String> ids = new LinkedHashMap<>();
-        int n = 1;
-        for (BoundedContext c : contexts) {
-            String id = "C" + n++;
-            ids.put(c.name, id);
-            sb.append("  ").append(id).append("[\"").append(c.name.replace("\"", "'")).append("\"]\n");
-        }
-        Set<String> seen = new HashSet<>();
-        for (StormRules.CrossLink l : crossLinks) {
-            String label = l.from() == null ? "" : l.from().text.replace("\"", "'");
-            String key = l.fromContext() + "|" + l.toContext() + "|" + label;
-            if (!seen.add(key)) continue;
-            sb.append("  ").append(ids.get(l.fromContext())).append(" -- \"").append(label).append("\" --> ")
-                    .append(ids.get(l.toContext())).append("\n");
-        }
-        return sb.append("```\n").toString();
     }
 }

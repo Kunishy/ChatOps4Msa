@@ -67,6 +67,7 @@ public class SessionSetup {
     void postOpening(Session s, Version source) {
         kit.msg.post(s, StormOpening.card(s));
         postDemo(s, StormTemplate.of(s));
+        kit.msg.post(s, StepGuide.intro(s.step, StormTemplate.of(s).readsBoard));
         kit.msg.post(s, "這場要用新手模式還是熟悉模式？\n"
                         + "- 新手模式：每一類問題都逐張問，並附上為什麼。\n"
                         + "- 熟悉模式：只逐張問重複、超出範圍、意思不明，其他類型只提醒一句。\n"

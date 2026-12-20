@@ -81,7 +81,7 @@ public final class StormOpening {
             sb.append("規則：大家在 Miro 上貼便利貼；各自發想時我只記錄、不說話；我只提問，不會自己改白板，所有修改都由你們決定。\n");
         else
             sb.append("規則：大家在 Miro 上照範例填；我負責帶步驟和做紀錄。\n");
-        sb.append("主持人用 `/storming join` 從伺服器選人加進這一場（其他人也可以自己打 `/storming join`）。每一步做完，主持人按［下一步］往下走；最後用 `/storming close` 結束。");
+        sb.append("每一步開始時，我會說明這一步要做什麼、可以用哪些指令。每一步做完，主持人按［下一步］往下走；最後用 `/storming close` 結束。");
         return sb.toString();
     }
 

@@ -62,8 +62,7 @@ public class StepRunner {
         s.stepStartedAt = System.currentTimeMillis();
         kit.store.save(s);
         kit.store.log(s.id, actor, "storm_next", Map.of("step", next.name()));
-        int number = Step.stepsOf(s.stage).indexOf(next) + 1;
-        kit.msg.post(s, "▶ 第 " + number + " 步：" + next.label);
+        kit.msg.post(s, StepGuide.intro(next, StormTemplate.of(s).readsBoard));
         try {
             enter(s);
         } catch (Exception e) {

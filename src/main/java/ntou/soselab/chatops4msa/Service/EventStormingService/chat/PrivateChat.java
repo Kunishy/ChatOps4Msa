@@ -80,6 +80,10 @@ public class PrivateChat {
         sb.append("\n現在：第 ").append(steps.indexOf(s.step) + 1).append("／").append(steps.size())
                 .append(" 步「").append(s.step.label).append("」");
         sb.append("\n這一步要做的：").append(StepGuide.whatToDo(s.step));
+        String bot = StepGuide.botDoes(s.step);
+        if (bot != null && StormTemplate.of(s).readsBoard) sb.append("\nbot 會做的：").append(bot);
+        List<String> commands = StepGuide.commands(s.step);
+        if (!commands.isEmpty()) sb.append("\n這一步可能用到的指令：\n・").append(String.join("\n・", commands));
         Role role = s.roleOf(discordId);
         sb.append("\n你的角色：").append(role == null ? "還沒加入" : StormKit.roleLabel(role));
         List<String> waiting = waitingFor(s, discordId);
@@ -148,6 +152,8 @@ public class PrivateChat {
                 .put("step", s.step.label)
                 .put("stepNumber", (steps.indexOf(s.step) + 1) + "/" + steps.size())
                 .put("whatToDo", StepGuide.whatToDo(s.step))
+                .put("botDoes", StepGuide.botDoes(s.step) == null ? "" : StepGuide.botDoes(s.step))
+                .put("commands", new JSONArray(StepGuide.commands(s.step)))
                 .put("focus", s.focus == null ? "" : s.focus)
                 .put("mode", !SessionSetup.modeDecided(s) ? "還沒決定" : s.mode == Mode.NOVICE ? "新手" : "熟悉")
                 .put("yourRole", role == null ? "還沒加入" : StormKit.roleLabel(role))

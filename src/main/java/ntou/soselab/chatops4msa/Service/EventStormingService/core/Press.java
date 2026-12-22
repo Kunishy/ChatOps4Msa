@@ -46,6 +46,8 @@ public record Press(String sessionId, String action, List<String> args) {
      * buttons, which go away while the others stay. Null otherwise.
      */
     public String questionPrefix() {
+        // [重新起草這個], one per Aggregate (st:{s}:agg:canvas:{group}): the button itself
+        if (is("agg") && args.size() == 2) return StormIds.BUTTON + ":" + sessionId + ":" + action + ":" + String.join(":", args);
         int keep = switch (action) {
             case "p" -> 1;                                 // a sticky question: st:{s}:p:{proposal}:
             case "tl", "fl" -> "q".equals(arg(1)) ? 3 : 0; // a timeline or flow question: st:{s}:tl:{proposal}:q:{i}:

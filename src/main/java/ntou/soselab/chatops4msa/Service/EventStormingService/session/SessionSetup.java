@@ -218,16 +218,18 @@ public class SessionSetup {
 
     // ---------------- novice or familiar mode ----------------
 
-    /** [新手模式] / [熟悉模式]: one vote each, pressing again changes it. */
+    /** [新手模式] / [熟悉模式]: one vote each, pressing the other one changes it. The message shows the count. */
     ButtonResult onModeVote(Session s, String actor, Press b) {
         if (modeDecided(s)) return ButtonResult.reply("投票已經結束，這場用" + StormKit.modeLabel(s.mode) + "模式。");
         String mode = b.arg(0);
         if (!"NOVICE".equals(mode) && !"FAMILIAR".equals(mode)) return ButtonResult.reply("這個按鈕已失效。");
-        s.modeVotes.put(actor, mode);
+        // the count would not change, so the message would not show that this press was seen
+        if (mode.equals(s.modeVotes.put(actor, mode)))
+            return ButtonResult.reply("你已經投" + StormKit.modeLabel(Mode.valueOf(mode)) + "模式了；要改就按另一個。");
         kit.store.save(s);
         kit.store.log(s.id, actor, "mode_vote", Map.of("mode", mode));
         long novice = s.modeVotes.values().stream().filter("NOVICE"::equals).count();
-        return ButtonResult.reply("已記下（目前新手 " + novice + " 票、熟悉 " + (s.modeVotes.size() - novice) + " 票）。");
+        return ButtonResult.tally("目前票數：新手 " + novice + "・熟悉 " + (s.modeVotes.size() - novice));
     }
 
     /** [結束投票]: the facilitator settles the mode without waiting for everyone. */
@@ -237,7 +239,7 @@ public class SessionSetup {
             return ButtonResult.reply("模式已經決定了（" + StormKit.modeLabel(s.mode) + "）。要改的話可以 /storming undo。");
         String err = finalizeMode(s, actor);
         if (err != null) return ButtonResult.reply(err);
-        return ButtonResult.done("→ 投票結束：這場用" + StormKit.modeLabel(s.mode) + "模式");
+        return ButtonResult.done("投票結束：這場用" + StormKit.modeLabel(s.mode) + "模式");
     }
 
     public static boolean modeDecided(Session s) {

@@ -122,7 +122,7 @@ public class SegmentPicker {
         if ("move".equals(b.arg(0))) return move(s, actor, b.intArg(1, 0));
         if ("skip".equals(b.arg(0))) {
             if (!s.isFacilitator(actor)) return ButtonResult.reply("由主持人決定要不要搬。");
-            return ButtonResult.done("→ 主持人決定先不搬（之後還可以從上面的選單重選）");
+            return ButtonResult.done("主持人決定先不搬（之後還可以從上面的選單重選）");
         }
         return ButtonResult.reply("這個按鈕已失效。");
     }
@@ -179,7 +179,7 @@ public class SegmentPicker {
                 + "。\n這場之後我只讀這個白板框裡的便利貼。要收回可以用 /storming undo。"
                 + "\n補上指令、人員和 Policy 之後，到「流程圖」那一步我會把這面牆整理成流程圖；想先看骨架可以隨時用 /storming uml。");
         kit.store.save(s);
-        return new ButtonResult("已搬好。", "→ 主持人搬到白板了", true);
+        return ButtonResult.done("主持人搬到白板了");
     }
 
     /** The 主軸 is not the facilitator's own: empty, copied from the version, or set by picking a segment. */

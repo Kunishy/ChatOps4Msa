@@ -76,11 +76,11 @@ public class ScopeCard {
     public ButtonResult onButton(Session s, String actor) {
         if (!s.isFacilitator(actor)) return ButtonResult.reply("範圍由主持人確認；想改的話按［提出修改］。");
         if (s.scope == null) return ButtonResult.reply("還沒有範圍可以確認。");
-        if (s.scope.confirmed()) return new ButtonResult("範圍已經確認過了。", null, true);
+        if (s.scope.confirmed()) return ButtonResult.expired("範圍已經確認過了。");
         s.scope.status = "CONFIRMED";
         s.scope.confirmedBy = actor;
         kit.decide(s, "SCOPE_CONFIRM", List.of(), s.scope.line(), null, actor);
-        return ButtonResult.done("→ 主持人確認了範圍");
+        return ButtonResult.done("主持人確認了範圍");
     }
 
     /** The [提出修改] form (anyone who joined), or [寫主軸] when the 主軸 was left empty (the facilitator). */

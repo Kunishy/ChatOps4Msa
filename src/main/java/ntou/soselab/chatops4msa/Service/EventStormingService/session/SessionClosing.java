@@ -69,13 +69,13 @@ public class SessionClosing {
             if (o.due == null) o.due = LocalDate.now().plusDays(7).toString();
             kit.store.save(s);
             kit.store.log(s.id, actor, "claim", Map.of("item", o.id));
-            return ButtonResult.done("→ " + actorName + " 認領，期限 " + o.due);
+            return ButtonResult.done(actorName + " 認領，期限 " + o.due);
         }
         if (!StormKit.leads(s, actor)) return ButtonResult.reply("只有主持人或領域專家可以接受風險。");
         o.status = "RISK_ACCEPTED";
         o.acceptedBy = actor;
         kit.decide(s, "ACCEPT_RISK", List.of(o.id), o.text, null, actor);
-        return ButtonResult.done("→ " + actorName + " 具名接受風險");
+        return ButtonResult.done(actorName + " 具名接受風險");
     }
 
     /** [全部具名接受風險]: every unanswered question is closed under one name. */
@@ -88,7 +88,7 @@ public class SessionClosing {
                 ids.add(p.id);
             }
         kit.decide(s, "ACCEPT_RISK", ids, "未回答的提問 " + ids.size() + " 則", null, actor);
-        return ButtonResult.done("→ " + actorName + " 具名接受 " + ids.size() + " 則未回答的提問");
+        return ButtonResult.done(actorName + " 具名接受 " + ids.size() + " 則未回答的提問");
     }
 
     /** Owners of open items due by tomorrow get a private reminder, at most once in 20 hours. */

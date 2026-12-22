@@ -138,19 +138,18 @@ public class StormFlowService {
                 if (c.questions.get(i).answer != null) return ButtonResult.reply("這一題已經有人回答了。");
                 String what = FlowPaths.answer(c, i, k, actor);
                 kit.decide(s, "FLOW_PATH", List.of(), "流程圖「" + c.name + "」：" + what, null, actor);
-                return new ButtonResult("已記錄。", "→ " + actorName + "：" + what, false);
+                return ButtonResult.answered(actorName + "：" + what);
             }
             case "apply" -> {
                 if (!s.isFacilitator(actor)) return ButtonResult.reply("由主持人決定要不要畫到白板。");
                 String r = draw(s, c, actor);
-                boolean ok = "DRAWN".equals(c.status);
-                return new ButtonResult(r, ok ? "→ 主持人畫到白板了" : null, ok);
+                return "DRAWN".equals(c.status) ? ButtonResult.done("主持人畫到白板了") : ButtonResult.reply(r);
             }
             case "skip" -> {
                 if (!s.isFacilitator(actor)) return ButtonResult.reply("由主持人決定要不要畫到白板。");
                 c.status = "SKIPPED";
                 kit.decide(s, "FLOW_SKIP", List.of(), c.name, null, actor);
-                return ButtonResult.done("→ 主持人決定流程圖先不畫");
+                return ButtonResult.done("主持人決定流程圖先不畫");
             }
             default -> {
                 return ButtonResult.reply("這個按鈕已失效。");

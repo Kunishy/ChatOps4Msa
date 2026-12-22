@@ -87,7 +87,7 @@ public class BoundedContexts {
         }
         p.resolved = true;
         report(s, "已採用 " + d.contexts().size() + " 個 Bounded Context。");
-        return new ButtonResult("已採用。", "→ 主持人採用了", true);
+        return ButtonResult.done("主持人採用了");
     }
 
     /** The [提出修改] form: the AI redoes the draft with what was written. Anyone who joined may suggest. */

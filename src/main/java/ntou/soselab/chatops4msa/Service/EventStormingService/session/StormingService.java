@@ -326,7 +326,7 @@ public class StormingService {
             case "next" -> steps.onNextButton(s, actor, b);
             case "end" -> steps.onEndBrainstorm(s, actor, actorName, b);
             case "vote" -> steps.onVote(s, actor, b);
-            case "recheck" -> steps.recheck(s);
+            case "recheck" -> steps.recheck(s, actorName);
             case "cf" -> steps.onConfirm(s, actor, actorName, b);
             case "p" -> {
                 ButtonResult r = questions.answer(s, actor, actorName, b.arg(0), b.arg(1));
@@ -343,7 +343,7 @@ public class StormingService {
             case "grp" -> design.onGroupButton(s, actor, actorName, b);
             case "cv" -> design.onCanvasButton(s, actor, actorName, b);
             case "bc" -> design.onContextButton(s, actor, b);
-            case "agg" -> aggButton(s, actor, b);
+            case "agg" -> aggButton(s, actor, actorName, b);
             case "oi" -> closing.onOpenItem(s, actor, actorName, b);
             case "riskall" -> closing.acceptAllRisks(s, actor, actorName);
             case "anon" -> chat.onAnon(s, actor, b);
@@ -355,17 +355,22 @@ public class StormingService {
      * [重新分群] (agg:propose) and [重新起草全部畫布] / [重新起草這個] (agg:canvas[:group id]): the Aggregate step and
      * the canvas step run these on their own; the buttons run them again, e.g. after the board changed.
      */
-    private ButtonResult aggButton(Session s, String actor, Press b) {
+    private ButtonResult aggButton(Session s, String actor, String actorName, Press b) {
         if (s.stage != Stage.DESIGN) return ButtonResult.reply(DESIGN_ONLY);
         if (SessionSetup.demoOnly(s) != null) return ButtonResult.reply(SessionSetup.demoOnly(s));
-        if ("propose".equals(b.arg(0))) return ButtonResult.reply(design.propose(s, actor));
+        if ("propose".equals(b.arg(0))) {
+            String r = design.propose(s, actor);
+            return r.startsWith("已") ? ButtonResult.answered(actorName + " 重新分群了，新的候選在下面") : ButtonResult.reply(r);
+        }
         String name = null;
         if (!b.arg(1).isEmpty()) {
             Group g = s.groups.stream().filter(x -> x.id.equals(b.arg(1))).findFirst().orElse(null);
             if (g == null) return ButtonResult.reply("找不到這個 Aggregate，可能已經重新分群了。");
             name = g.name;
         }
-        return ButtonResult.reply(design.canvas(s, actor, name));
+        String r = design.canvas(s, actor, name);
+        return r.startsWith("已") ? ButtonResult.answered(actorName + " 重新起草了" + (name == null ? "全部畫布" : "「" + name + "」") + "，新的在下面")
+                : ButtonResult.reply(r);
     }
 
     /** How a button press reads in /storming history (and in the undo notice). */

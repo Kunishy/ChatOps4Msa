@@ -84,10 +84,9 @@ public class PeopleDraft {
         if ("skip".equals(b.arg(1))) {
             p.resolved = true;
             kit.decide(s, "PEOPLE_SKIP", List.of(), "自己貼", null, actor);
-            return ButtonResult.done("→ 主持人：我們自己貼");
+            return ButtonResult.done("主持人：我們自己貼");
         }
-        String r = apply(s, p, actor);
-        return p.resolved ? new ButtonResult(r, "→ 主持人貼到白板了", true) : ButtonResult.reply(r);
+        return apply(s, p, actor);
     }
 
     /** The [提出修改] form: the AI redoes the draft with what was written. Anyone who joined may suggest. */
@@ -109,21 +108,21 @@ public class PeopleDraft {
      * Puts the people and systems under their events, computed again from the board as it is now (a name the
      * column already has is skipped); grows a frame first when they would not fit. All of it is undoable.
      */
-    private String apply(Session s, Proposal p, String actor) {
+    private ButtonResult apply(Session s, Proposal p, String actor) {
         BoardSnapshot snap = kit.read(s);
         String token = kit.token(s);
-        if (snap == null || token == null) return "讀不到白板，沒有貼。";
+        if (snap == null || token == null) return ButtonResult.reply("讀不到白板，沒有貼。");
         PeoplePlan.Placement place = PeoplePlan.place(PeoplePlan.Draft.fromJson(p.text), snap.stickies(), snap.frames());
         if (place.stickies().isEmpty()) {
             p.resolved = true;
-            return "這一版的人員和外部系統白板上都已經有了，不用再貼。";
+            return ButtonResult.done("這一版的人員和外部系統白板上都已經有了，不用再貼。");
         }
         for (Map.Entry<String, Double> g : place.grow().entrySet()) {
             BoardReader.Frame f = snap.frames().get(g.getKey());
             try {
                 editor.resizeFrame(token, s.boardId, f, f.width(), g.getValue());
             } catch (MiroClient.MiroApiException e) {
-                return "白板框沒辦法加大（" + e.toUserMessage() + "），所以沒有貼。可以先手動把白板框往下拉大，再按一次。";
+                return ButtonResult.reply("白板框沒辦法加大（" + e.toUserMessage() + "），所以沒有貼。可以先手動把白板框往下拉大，再按一次。");
             }
         }
         int people = 0, systems = 0, failed = 0;
@@ -144,7 +143,7 @@ public class PeopleDraft {
                 + (place.gone().isEmpty() ? "" : "，有 " + place.gone().size() + " 個事件已經不在白板上")
                 + "。可以 /storming undo 還原。";
         kit.msg.post(s, note);
-        return "已貼到白板。";
+        return ButtonResult.done("主持人貼到白板了");
     }
 
     private static Proposal open(Session s, String proposalId) {

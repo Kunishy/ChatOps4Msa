@@ -220,9 +220,9 @@ public class PrivateChat {
     public ButtonResult onAnon(Session s, String actor, Press b) {
         Draft d = drafts.get(b.arg(0));
         if (d == null || !d.sessionId().equals(s.id) || !d.ownerId().equals(actor))
-            return new ButtonResult("這份草稿已經失效（可能已經處理過，或 bot 重新啟動過），要提出的話請再傳一次。", null, true);
+            return ButtonResult.expired("這份草稿已經失效（可能已經處理過，或 bot 重新啟動過），要提出的話請再傳一次。");
         drafts.remove(d.id());
-        if (!"post".equals(b.arg(1))) return new ButtonResult("好，沒有貼出。", "→ 沒有貼出", true);
+        if (!"post".equals(b.arg(1))) return ButtonResult.done("沒有貼出");
 
         OpenItem o = new OpenItem();
         o.id = StormKit.shortId(6);
@@ -244,7 +244,7 @@ public class PrivateChat {
         kit.store.log(s.id, null, "hotspot_anonymous", Map.of("id", o.id));
         kit.msg.post(s, "有人私下提出一個 Hot Spot（不具名）：「" + d.text() + "」" + (o.stickyId == null ? "" : "，也貼到白板上了")
                 + "。收尾時會請大家認領或接受風險。");
-        return new ButtonResult("已不具名貼到「" + s.name + "」的討論串。", "→ 已不具名貼出", true);
+        return ButtonResult.done("已不具名貼到「" + s.name + "」的討論串");
     }
 
     private Draft keep(String sessionId, String text, String ownerId) {

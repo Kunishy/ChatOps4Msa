@@ -81,7 +81,7 @@ public class AggregateGroups {
         kit.decide(s, "GROUP_ACCEPT", g.stickyIds, g.name, moved.isEmpty() ? null : String.join("；", moved), actor);
         if (!moved.isEmpty()) kit.msg.post(s, "「" + g.name + "」接受了，事件跟著移過來：" + String.join("；", moved) + "。");
         afterAllDecided(s);
-        return ButtonResult.done("→ " + actorName + " 接受");
+        return ButtonResult.done(actorName + " 接受");
     }
 
     /**
@@ -107,7 +107,7 @@ public class AggregateGroups {
             List<Sticky> again = snap.stickies().stream().filter(x -> g.stickyIds.contains(x.id)).toList();
             if (!again.isEmpty()) postProposals(s, again, snap);
         }
-        return "已記錄拒絕並重新分群。";
+        return "已拒絕並重新分群。";
     }
 
     /** The AI redoes one group from what someone wrote; the old version is replaced only when that works. */

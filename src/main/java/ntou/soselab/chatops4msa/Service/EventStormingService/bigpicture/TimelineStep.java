@@ -160,9 +160,9 @@ public class TimelineStep {
         if ("cancel".equals(b.arg(1))) {
             p.resolved = true;
             kit.decide(s, "TIMELINE_CANCEL", List.of(), "不套用", null, actor);
-            return ButtonResult.done("→ 主持人選擇不套用");
+            return ButtonResult.done("主持人選擇不套用");
         }
-        return new ButtonResult(apply(s, p, actor), "→ 主持人套用了這個順序", true);
+        return apply(s, p, actor);
     }
 
     private static Proposal open(Session s, String proposalId) {
@@ -178,8 +178,7 @@ public class TimelineStep {
         TimelinePlan next = plan.answer(i, phase, snap == null ? id -> "" : textOf(snap));
         p.text = keepSeen(p.text, next.toJson());
         kit.decide(s, "TIMELINE_ANSWER", List.of(plan.questions().get(i).id()), "第 " + (phase + 1) + " 段", null, actor);
-        return new ButtonResult("已記錄：放第 " + (phase + 1) + " 段。", "→ " + actorName + "：第 " + (phase + 1) + " 段「"
-                + plan.phases().get(phase).name() + "」", false);
+        return ButtonResult.answered(actorName + "：第 " + (phase + 1) + " 段「" + plan.phases().get(phase).name() + "」");
     }
 
     /**
@@ -188,23 +187,23 @@ public class TimelineStep {
      * phases on the board (replacing the ones from an earlier arrange). Grows the frame first when needed;
      * all of it is undoable.
      */
-    private String apply(Session s, Proposal p, String actor) {
+    private ButtonResult apply(Session s, Proposal p, String actor) {
         BoardSnapshot snap = kit.read(s);
         String token = kit.token(s);
-        if (snap == null || token == null) return "讀不到白板，沒有套用。";
+        if (snap == null || token == null) return ButtonResult.reply("讀不到白板，沒有套用。");
         TimelinePlan plan = TimelinePlan.fromJson(p.text);
         TimelineLayout.Result layout = TimelineLayout.compute(plan, snap.stickies(), snap.frames());
         if (layout.moves().isEmpty() && !s.timelineLabels.isEmpty()) {
             p.resolved = true;
             s.timeline = p.text;
-            return "白板已經是這個排法了，沒有需要移動的便利貼。";
+            return ButtonResult.done("白板已經是這個排法了，沒有需要移動的便利貼。");
         }
         if (layout.growsFrame()) {
             BoardReader.Frame frame = snap.frames().get(layout.frameId());
             try {
                 editor.resizeFrame(token, s.boardId, frame, layout.newWidth(), layout.newHeight());
             } catch (MiroClient.MiroApiException e) {
-                return "白板框沒辦法加大（" + e.toUserMessage() + "），所以沒有移動任何便利貼。可以先手動把白板框拉大，再按一次。";
+                return ButtonResult.reply("白板框沒辦法加大（" + e.toUserMessage() + "），所以沒有移動任何便利貼。可以先手動把白板框拉大，再按一次。");
             }
         }
         Map<String, Sticky> byId = StormKit.byId(snap);
@@ -251,7 +250,7 @@ public class TimelineStep {
                 + (labelsFailed == 0 ? "" : "\n有 " + labelsFailed + " 個段名或分隔線沒有放上去")
                 + "\n可以 /storming undo 還原。";
         kit.msg.post(s, note);
-        return note;
+        return ButtonResult.done("主持人套用了這個順序");
     }
 
     /** The pivotal events of the applied timeline that are still on the board. */

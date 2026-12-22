@@ -19,10 +19,10 @@ import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.component.EntitySelectInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.component.StringSelectInteractionEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
+import net.dv8tion.jda.api.interactions.callbacks.IMessageEditCallback;
 import net.dv8tion.jda.api.interactions.commands.Command;
 import net.dv8tion.jda.api.interactions.commands.OptionMapping;
 import net.dv8tion.jda.api.interactions.components.ActionRow;
-import net.dv8tion.jda.api.interactions.components.ItemComponent;
 import net.dv8tion.jda.api.interactions.components.buttons.Button;
 import net.dv8tion.jda.api.interactions.components.selections.EntitySelectMenu;
 import net.dv8tion.jda.api.interactions.components.selections.StringSelectMenu;
@@ -45,9 +45,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 /**
@@ -64,6 +66,15 @@ public class StormCommandListener extends ListenerAdapter {
     /** /storming reset waiting for its confirm button: nonce → {Discord id, asked at}. */
     private final Map<String, String[]> pendingResets = new ConcurrentHashMap<>();
     private static final long RESET_CONFIRM_MS = 5 * 60_000L;
+    /** Messages someone pressed lately, by id: see {@link PressedMessage}. The longest unused go first. */
+    private final Map<String, PressedMessage> pressedMessages = new LinkedHashMap<>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, PressedMessage> eldest) {
+            return size() > 500;
+        }
+    };
+    /** Work that takes longer than this shows "處理中" on the message; a quick answer is shown at once. */
+    private static final long SHOW_WAITING_MS = 700;
     /** Every session's thread is named storming-{name}, like the command. */
     static final String THREAD_PREFIX = "storming-";
 
@@ -284,20 +295,50 @@ public class StormCommandListener extends ListenerAdapter {
             return;
         }
 
-        event.deferReply(true).queue();
-        Message message = event.getMessage();
+        // an answer to one question of several: only that question's buttons go away; a vote holds no buttons at all
+        onMessage(event, event.getMessage(), b.questionPrefix(), !b.isToggle(), () -> storm.onButton(s, actor, name, parts));
+    }
+
+    /**
+     * Runs what a press, a form or a menu asks for, and shows the outcome on the message it belongs to: "處理中"
+     * when it takes a while, then a line saying who did what. Only what needs attention is told privately.
+     */
+    private void onMessage(IMessageEditCallback event, Message message, String prefix, boolean hold, Supplier<ButtonResult> work) {
+        event.deferEdit().queue();
+        PressedMessage pressed = pressedMessage(message);
+        Object turn = pressed.begin(event.getUser().getName(), prefix, hold);
+        CompletableFuture.delayedExecutor(SHOW_WAITING_MS, TimeUnit.MILLISECONDS).execute(() -> pressed.showWaiting(turn));
         workers.submit(() -> {
             ButtonResult r;
             try {
-                r = storm.onButton(s, actor, name, parts);
+                r = work.get();
             } catch (Exception e) {
-                event.getHook().sendMessage("處理失敗：" + e.getMessage()).queue();
-                return;
+                System.out.println("[Storm] press failed: " + e);
+                r = ButtonResult.reply("處理失敗：" + e.getMessage());
             }
-            // an answer to one question of several: only that question's buttons go away
-            if (r.append() != null) editMessage(message, r.append(), r.clearButtons(), b.questionPrefix());
-            event.getHook().sendMessage(r.ephemeral() == null ? "已記錄。" : r.ephemeral()).queue();
+            pressed.finish(turn, r, text -> event.getHook().sendMessage(text).setEphemeral(true).queue());
         });
+    }
+
+    /** The kept state of this message; read from Discord's copy only the first time. */
+    private PressedMessage pressedMessage(Message message) {
+        synchronized (pressedMessages) {
+            return pressedMessages.computeIfAbsent(message.getId(), id ->
+                    new PressedMessage(message.getContentRaw(), message.getActionRows(), new PressedMessage.Target() {
+                        @Override
+                        public void edit(String content, List<ActionRow> rows, Runnable ok, Runnable failed) {
+                            message.editMessage(content).setComponents(rows).queue(done -> ok.run(), err -> {
+                                System.out.println("[Storm] could not edit message: " + err.getMessage());
+                                failed.run();
+                            });
+                        }
+
+                        @Override
+                        public void reply(String line) {
+                            message.reply(line).queue();
+                        }
+                    }));
+        }
     }
 
     // ---------------- /storming reset ----------------
@@ -357,21 +398,21 @@ public class StormCommandListener extends ListenerAdapter {
         }
         ModalMapping reason = event.getValue("reason");
         String text = reason == null ? "" : reason.getAsString();
-        event.deferReply(true).queue();
-        Message message = event.getMessage();
-        workers.submit(() -> {
-            String r = storm.onModal(found.get(), event.getUser().getId(), event.getUser().getName(), parts, text);
-            // the 主軸 form keeps the segment menu: a segment can still be picked to bring its stickies over
-            if (b.is("bf")) editMessage(message, "→ " + event.getUser().getName() + " 自己寫了主軸", false, null);
-            else if (b.is("fl")) {
-                // the roles form posts a new draft below; this one is left as it is
-            } else if (b.is("pp") || b.is("sc") || b.is("bc") || "modify".equals(b.arg(1))) {
-                // a new draft was posted below: this one's buttons go (it stays when the AI could not redo it)
-                if (r.startsWith("已")) editMessage(message, "→ " + event.getUser().getName()
-                        + ("write".equals(b.arg(0)) ? " 寫了主軸" : " 提出修改，新的版本在下面"), true, null);
-            } else if (r.startsWith("已")) editMessage(message, "→ " + event.getUser().getName() + "：拒絕", true, null);
-            event.getHook().sendMessage(r).queue();
-        });
+        String name = event.getUser().getName();
+        onMessage(event, event.getMessage(), null, true,
+                () -> formResult(b, name, storm.onModal(found.get(), event.getUser().getId(), name, parts, text)));
+    }
+
+    /** What a form did, from what StormingService answered: "已…" when it worked, else why not. */
+    public static ButtonResult formResult(Press b, String name, String answer) {
+        if (!answer.startsWith("已")) return ButtonResult.reply(answer);   // the message and its buttons stay
+        // the 主軸 form keeps the segment menu: a segment can still be picked to bring its stickies over
+        if (b.is("bf")) return ButtonResult.answered(name + " 自己寫了主軸");
+        // the others are settled: a new draft was posted below
+        if (b.is("fl")) return ButtonResult.done(name + " 填了參與角色，新的流程圖在下面");
+        if (b.is("sc") && "write".equals(b.arg(0))) return ButtonResult.done(name + " 寫了主軸");
+        if (b.is("grp") && "reject".equals(b.arg(1))) return ButtonResult.done(name + "：拒絕");
+        return ButtonResult.done(name + " 提出修改，新的版本在下面");
     }
 
     // ---------------- /storming start suggestions: template and source ----------------
@@ -518,15 +559,10 @@ public class StormCommandListener extends ListenerAdapter {
             return;
         }
         int picked = number;
-        event.deferReply(true).queue();
-        workers.submit(() -> {
-            String r;
-            try {
-                r = storm.pickSegment(found.get(), event.getUser().getId(), picked);
-            } catch (Exception e) {
-                r = "處理失敗：" + e.getMessage();
-            }
-            event.getHook().sendMessage(r).queue();
+        // the menu stays: another segment can still be picked
+        onMessage(event, event.getMessage(), null, true, () -> {
+            String r = storm.pickSegment(found.get(), event.getUser().getId(), picked);
+            return r.startsWith("已選") ? ButtonResult.answered("主持人" + r.substring(1).replaceFirst("。$", "")) : ButtonResult.reply(r);
         });
     }
 
@@ -547,18 +583,9 @@ public class StormCommandListener extends ListenerAdapter {
             return;
         }
         int picked = k;
-        event.deferReply(true).queue();
-        Message message = event.getMessage();
-        workers.submit(() -> {
-            String r;
-            try {
-                r = storm.timelineMenu(found.get(), event.getUser().getId(), parts[2], parts[3], picked);
-            } catch (Exception e) {
-                r = "處理失敗：" + e.getMessage();
-            }
-            if ("已更新切法。".equals(r))
-                editMessage(message, "→ " + event.getUser().getName() + " 改了切法，新的提案在下面", true, null);
-            event.getHook().sendMessage(r).queue();
+        onMessage(event, event.getMessage(), null, true, () -> {
+            String r = storm.timelineMenu(found.get(), event.getUser().getId(), parts[2], parts[3], picked);
+            return r.startsWith("已") ? ButtonResult.done(event.getUser().getName() + " 改了切法，新的提案在下面") : ButtonResult.reply(r);
         });
     }
 
@@ -576,26 +603,6 @@ public class StormCommandListener extends ListenerAdapter {
             }
             event.getHook().sendMessage(reply == null || reply.isBlank() ? "完成。" : reply).queue();
         });
-    }
-
-    /** Appends a line to a bot message and removes its buttons (all, or only those starting with prefix). */
-    private static void editMessage(Message message, String append, boolean clearAll, String prefix) {
-        if (message == null) return;
-        String content = message.getContentRaw() + "\n" + append;
-        if (content.length() > 1990) content = content.substring(0, 1990);
-        List<ActionRow> rows = new ArrayList<>();
-        if (!clearAll && prefix != null) {
-            for (ActionRow row : message.getActionRows()) {
-                List<ItemComponent> kept = new ArrayList<>();
-                for (ItemComponent c : row.getComponents())
-                    if (!(c instanceof Button b) || b.getId() == null || !b.getId().startsWith(prefix)) kept.add(c);
-                if (!kept.isEmpty()) rows.add(ActionRow.of(kept));
-            }
-        } else if (!clearAll) {
-            rows.addAll(message.getActionRows());
-        }
-        message.editMessage(content).setComponents(rows).queue(ok -> {
-        }, err -> System.out.println("[Storm] could not edit message: " + err.getMessage()));
     }
 
     private static String str(SlashCommandInteractionEvent event, String option) {

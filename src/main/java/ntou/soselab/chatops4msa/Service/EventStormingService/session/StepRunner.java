@@ -102,20 +102,23 @@ public class StepRunner {
         if (!s.isFacilitator(actor)) return ButtonResult.reply("只有主持人可以進入下一步。");
         Step expected = s.step.next();
         if (s.step == Step.CLOSED || expected == null || !expected.name().equals(stepName(b.arg(0))))
-            return new ButtonResult("這個按鈕已經過期，現在在「" + s.step.label + "」。", null, true);
+            return ButtonResult.expired("這個按鈕已經過期，現在在「" + s.step.label + "」。");
         String r = next(s, actor);
-        return r.startsWith("已進入") ? ButtonResult.done("→ 主持人進入「" + expected.label + "」") : ButtonResult.reply(r);
+        return r.startsWith("已進入") ? ButtonResult.done("主持人進入「" + expected.label + "」") : ButtonResult.reply(r);
     }
 
     /** st:{session}:end:yes|wait, the offer to end Brainstorming. */
     ButtonResult onEndBrainstorm(Session s, String actor, String actorName, Press b) {
+        // an offer left on an older message must not move the session on once more
+        if (!polled(s)) return ButtonResult.expired("這個按鈕已經過期，現在在「" + s.step.label + "」。");
         if ("wait".equals(b.arg(0))) {
             kit.store.log(s.id, actor, "brainstorm_wait", Map.of());
-            return ButtonResult.done("→ " + actorName + "：再等等");
+            return ButtonResult.done(actorName + "：再等等");
         }
         if (!s.isFacilitator(actor)) return ButtonResult.reply("由主持人決定是否結束。");
         kit.decide(s, "END_BRAINSTORM", List.of(), "結束", null, actor);
-        return new ButtonResult(next(s, actor), "→ 主持人結束了 Brainstorming", true);
+        String r = next(s, actor);
+        return r.startsWith("已進入") ? ButtonResult.done("主持人結束了 Brainstorming") : ButtonResult.reply(r);
     }
 
     private void enter(Session s) {
@@ -186,10 +189,10 @@ public class StepRunner {
     /** st:{session}:tlgo, [開始排時間軸]: the facilitator does not wait for the rest of the cleanup answers. */
     ButtonResult onStartTimeline(Session s, String actor) {
         if (!s.isFacilitator(actor)) return ButtonResult.reply("由主持人決定什麼時候開始排。");
-        if (s.step != Step.BP_TIMELINE) return new ButtonResult("這個按鈕已經過期，現在在「" + s.step.label + "」。", null, true);
-        if (!claimTimelineStart(s)) return new ButtonResult("時間軸已經開始排了；要重排用 `/storming timeline arrange`。", null, true);
+        if (s.step != Step.BP_TIMELINE) return ButtonResult.expired("這個按鈕已經過期，現在在「" + s.step.label + "」。");
+        if (!claimTimelineStart(s)) return ButtonResult.expired("時間軸已經開始排了；要重排用 `/storming timeline arrange`。");
         proposeTimeline(s);
-        return ButtonResult.done("→ 主持人開始排時間軸");
+        return ButtonResult.done("主持人開始排時間軸");
     }
 
     /** After a cleanup answer: the last open question starts the timeline. */
@@ -357,10 +360,11 @@ public class StepRunner {
 
     // ---------------- Process Modelling checks ----------------
 
-    private void triggers(Session s) {
-        if (!SpeechGate.allow(s, SpeechGate.Kind.TRIGGER_REPORT)) return;
+    /** False when nothing was reported: another step by now, or the board could not be read. */
+    private boolean triggers(Session s) {
+        if (!SpeechGate.allow(s, SpeechGate.Kind.TRIGGER_REPORT)) return false;
         BoardSnapshot snap = kit.read(s);
-        if (snap == null) return;
+        if (snap == null) return false;
         int events = snap.ofType(StickyType.EVENT).size();
         List<Sticky> noCommand = StormRules.eventsMissingCommand(snap.stickies());
         List<Sticky> noActor = StormRules.commandsMissingActor(snap.stickies());
@@ -372,13 +376,13 @@ public class StepRunner {
         if (!noActor.isEmpty())
             sb.append("\n還沒有 Actor 的 Command：").append(String.join("、", noActor.stream().map(x -> "「" + x.text + "」").toList()));
         kit.msg.post(s, sb.toString(), List.of(Button.secondary(StormIds.button(s, "recheck"), "重新檢查")));
+        return true;
     }
 
-    /** 劃邊界: which Aggregates there are to put in a Bounded Context, and how. */
-    /** [重新檢查] under the trigger report. */
-    ButtonResult recheck(Session s) {
-        triggers(s);
-        return ButtonResult.reply("已重新檢查。");
+    /** [重新檢查] under the trigger report: the new report has a button of its own. */
+    ButtonResult recheck(Session s, String actorName) {
+        return triggers(s) ? ButtonResult.done(actorName + " 重新檢查了，新的結果在下面")
+                : ButtonResult.reply("沒有重新檢查：讀不到白板，或現在已經不在「" + Step.PM_TRIGGERS.label + "」這一步。");
     }
 
     private void confirm(Session s) {
@@ -399,6 +403,6 @@ public class StepRunner {
     ButtonResult onConfirm(Session s, String actor, String actorName, Press b) {
         if (!StormKit.leads(s, actor)) return ButtonResult.reply("請由領域專家確認。");
         kit.decide(s, "CONFIRM", List.of(), "第 " + b.arg(0) + " 段", null, actor);
-        return ButtonResult.done("→ " + actorName + " 已確認");
+        return ButtonResult.done(actorName + " 已確認");
     }
 }

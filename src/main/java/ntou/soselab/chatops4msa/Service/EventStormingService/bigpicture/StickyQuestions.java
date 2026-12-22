@@ -117,7 +117,7 @@ public class StickyQuestions {
             } else p.batch = batches.next();
         }
         askAll(s, snap);
-        return ButtonResult.done("→ 已展開");
+        return ButtonResult.done("已展開");
     }
 
     /** The questions put aside for a later step (question, external_system) are asked now, in batches. */
@@ -445,6 +445,7 @@ public class StickyQuestions {
         kit.store.save(s);
         boolean batchDone = s.proposals.stream().noneMatch(x -> x.batch == p.batch && !x.resolved && "posted".equals(x.messageId));
         if (p.batch > 0 && batchDone && isCleanup(p)) postNextBatch(s, kit.readQuiet(s));
-        return new ButtonResult(null, "→ " + actorName + "：" + StormKit.choiceLabel(choice) + miroNote, false);
+        String line = actorName + "：" + StormKit.choiceLabel(choice) + miroNote;
+        return miroNote.isEmpty() ? ButtonResult.answered(line) : ButtonResult.answeredBut(line);
     }
 }

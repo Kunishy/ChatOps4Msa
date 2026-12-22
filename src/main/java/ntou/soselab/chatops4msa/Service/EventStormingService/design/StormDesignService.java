@@ -157,7 +157,7 @@ public class StormDesignService {
                 r.answer = yes ? "YES" : "NO";
                 r.answeredBy = actor;
                 kit.decide(s, "CANVAS_RULE", r.evidenceIds, "「" + c.name + "」規則「" + r.text + "」：" + (yes ? "是" : "不是"), null, actor);
-                return new ButtonResult("已記錄。", "→ " + actorName + "：規則 " + (i + 1) + (yes ? " 是" : " 不是"), false);
+                return ButtonResult.answered(actorName + "：規則 " + (i + 1) + (yes ? " 是" : " 不是"));
             }
             case "t", "z" -> {
                 boolean t = "t".equals(b.arg(1));
@@ -169,19 +169,18 @@ public class StormDesignService {
                 e.chosenBy = actor;
                 String what = (t ? "流量" : "大小") + "選「" + AggregateCanvases.level(level) + "」";
                 kit.decide(s, "CANVAS_LEVEL", List.of(), "「" + c.name + "」" + what, null, actor);
-                return new ButtonResult("已記錄。", "→ " + actorName + "：" + what, false);
+                return ButtonResult.answered(actorName + "：" + what);
             }
             case "apply" -> {
                 if (!s.isFacilitator(actor)) return ButtonResult.reply("由主持人決定要不要畫到白板。");
                 String r = draw(s, c, actor);
-                boolean ok = "DRAWN".equals(c.status);
-                return new ButtonResult(r, ok ? "→ 主持人畫到白板了" : null, ok);
+                return "DRAWN".equals(c.status) ? ButtonResult.done("主持人畫到白板了") : ButtonResult.reply(r);
             }
             case "skip" -> {
                 if (!s.isFacilitator(actor)) return ButtonResult.reply("由主持人決定要不要畫到白板。");
                 c.status = "SKIPPED";
                 kit.decide(s, "CANVAS_SKIP", List.of(), c.name, null, actor);
-                return ButtonResult.done("→ 主持人決定「" + c.name + "」先不畫");
+                return ButtonResult.done("主持人決定「" + c.name + "」先不畫");
             }
             default -> {
                 return ButtonResult.reply("這個按鈕已失效。");

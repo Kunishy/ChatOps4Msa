@@ -97,6 +97,10 @@ public class StormStore {
         return new ArrayList<>(sessions.values());
     }
 
+    public List<Version> versions() {
+        return new ArrayList<>(versions.values());
+    }
+
     /** Finds a version by its id ("招募 Big Picture v1") or, when only a session name is given, its latest version. */
     public Optional<Version> version(String idOrName) {
         if (idOrName == null) return Optional.empty();

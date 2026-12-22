@@ -51,7 +51,8 @@ public final class StormCommands {
                                 .addOption(OptionType.STRING, "name", "場次名稱，例如「招募 Big Picture」", true)
                                 .addOption(OptionType.STRING, "board", "Miro board ID（網址 /board/ 後面那段）", true)
                                 .addOptions(typeOption(), templateOption())
-                                .addOption(OptionType.STRING, "focus", "主軸：一句會議重點；沒寫就不檢查超出範圍", false),
+                                .addOption(OptionType.STRING, "focus", "主軸：一句會議重點；沒寫就不檢查超出範圍（有填 source 就沿用上一場）", false)
+                                .addOption(OptionType.STRING, "source", "只有 Software Design 用：接哪一場鎖定的 Process Modelling（不填就只看白板）", false, true),
                         new SubcommandData("join", "加入這一場；主持人用來從伺服器選人加進來（加入就表示同意被記錄）"),
                         new SubcommandData("role", "指定角色（主持人限定）")
                                 .addOption(OptionType.USER, "user", "要指定的人", true)
@@ -73,17 +74,6 @@ public final class StormCommands {
                                         .addOption(OptionType.STRING, "content", "Hot Spot 內容", true)
                                         .addOption(OptionType.USER, "owner", "負責人", false)
                                         .addOption(OptionType.STRING, "due", "期限 yyyy-mm-dd", false)),
-                        new SubcommandGroupData("design", "Software Design").addSubcommands(
-                                new SubcommandData("start", "載入鎖定的 Process 版本，開一場 Software Design")
-                                        .addOption(OptionType.STRING, "name", "場次名稱", true)
-                                        .addOption(OptionType.STRING, "board", "Miro board ID", true)
-                                        .addOption(OptionType.STRING, "source", "上一場版本，例如「面試流程 v1」", true)
-                                        .addOption(OptionType.STRING, "focus", "主軸（不填就沿用上一場）", false)
-                                        .addOptions(templateOption())),
-                        new SubcommandGroupData("agg", "Aggregate").addSubcommands(
-                                new SubcommandData("propose", "提出 Aggregate 候選與理由，由主持人逐群決定"),
-                                new SubcommandData("canvas", "替接受的 Aggregate 起草設計畫布（Aggregate Design Canvas），大家確認後畫到白板")
-                                        .addOption(OptionType.STRING, "name", "只起草這一個 Aggregate（不填就全部）", false)),
                         new SubcommandGroupData("check", "檢查").addSubcommands(
                                 new SubcommandData("rules", "檢查「事件→事件」「Command→Command」")),
                         new SubcommandGroupData("context", "Bounded Context").addSubcommands(

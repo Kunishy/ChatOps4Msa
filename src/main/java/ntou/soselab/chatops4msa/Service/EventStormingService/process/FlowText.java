@@ -104,7 +104,10 @@ public final class FlowText {
         StringBuilder sb = new StringBuilder("**流程圖草稿：" + c.name + "**（UML 活動圖）\n");
         if (!c.byLlm) sb.append("（這次 LLM 沒有給出可用的結果，路徑只照事件牆的欄位排。）\n");
         sb.append("橫條（誰在做）：").append(String.join("｜", c.lanes.stream().map(l -> l.name).toList())).append("\n");
-        if (c.roleNames != null)
+        if (c.roleNames != null && c.rolesFromBoard)
+            sb.append("（橫條照白板上的人員：").append(String.join("、", c.roleNames))
+                    .append("；白板沒寫誰的步驟由 AI 分給他們。要改按［填參與角色］。）\n");
+        else if (c.roleNames != null)
             sb.append("（主持人寫了參與的角色：").append(String.join("、", c.roleNames))
                     .append("。每一步是誰做由 AI 分配，白板上寫的「誰」只當參考；要改按［填參與角色］，清空就改回照白板寫的。）\n");
         else if (c.roles != null)

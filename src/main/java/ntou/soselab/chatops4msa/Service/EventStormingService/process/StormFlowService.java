@@ -42,9 +42,7 @@ public class StormFlowService {
         this.kit = new StormKit(store, board, msg);
     }
 
-    static final String NOVICE = "UML 活動圖怎麼看：每個方塊是一個人或系統做的一件事（指令 → 它產生的事件），"
-            + "菱形是分岔，箭頭上寫走那條路的條件；黑色粗條是同時進行；一條橫條是一個角色。"
-            + "順序照事件牆由左到右，我不會改（要改請用 /storming timeline arrange）；分岔後接到哪裡不確定的會問大家，最後由主持人決定要不要畫到白板。";
+    static final String NOVICE = "（怎麼看：方塊＝誰做的一件事（指令 → 事件）、菱形＝分岔、黑粗條＝同時進行、一條橫條＝一個角色；順序照事件牆。）";
 
     private static String quotedNames(List<String> names) {
         return String.join("、", names.stream().map(x -> "「" + x + "」").toList());
@@ -81,31 +79,39 @@ public class StormFlowService {
             return r;
         }
         if (actor == null)
-            msg.post(s, "我先把事件牆整理成流程圖（UML 活動圖），大約需要半分鐘。" + (s.mode == Mode.NOVICE ? "\n" + NOVICE : ""));
+            msg.post(s, "畫流程圖（UML 活動圖）中（約半分鐘）…" + (s.mode == Mode.NOVICE ? "\n" + NOVICE : ""));
         String columns = FlowWall.llmColumns(w);
         // the roles are a call of their own, at the same time as the paths
-        List<String> given = s.flowRoleNames == null || s.flowRoleNames.isEmpty() ? null : s.flowRoleNames;
+        List<String> written = s.flowRoleNames == null || s.flowRoleNames.isEmpty() ? null : s.flowRoleNames;
+        // nobody wrote who takes part: the people stickies on the board are the roles, for the steps nobody wrote a person for
+        List<String> given = written == null && s.flowRoles == null ? FlowRoles.boardRoles(snap.stickies(), w) : written;
+        boolean fromBoard = written == null && given != null;
         Integer people = given != null ? Integer.valueOf(given.size()) : s.flowRoles;
         int toAssign = FlowRoles.assignable(w).size();
         int n = people == null ? 0 : given != null ? people : Math.min(people, toAssign);
+        // roles from the board: the LLM only gives out the steps nobody wrote a person for
+        String assign = fromBoard ? FlowRoles.llmAssignUnwritten(w, given) : FlowRoles.llmAssign(w);
         CompletableFuture<JSONObject> rolesCall = people == null || toAssign == 0 ? null : CompletableFuture.supplyAsync(() ->
-                llm.draftFlowRoles(s, n, given, columns, FlowRoles.llmAssign(w), json -> FlowRoles.checkRoles(w, json, n, given)));
+                llm.draftFlowRoles(s, n, given, columns, assign, fromBoard,
+                        json -> fromBoard ? FlowRoles.checkBoard(w, json, given) : FlowRoles.checkRoles(w, json, n, given)));
         JSONObject out = llm.draftFlow(s, columns, FlowWall.llmNotes(w), json -> FlowPaths.check(w, json));
-        FlowRoles.Roles assigned = rolesCall == null ? null : FlowRoles.roles(w, rolesCall.join(), n, given);
+        FlowRoles.Roles assigned = rolesCall == null ? null
+                : fromBoard ? FlowRoles.fromBoard(w, rolesCall.join(), given) : FlowRoles.roles(w, rolesCall.join(), n, given);
         FlowChart c = FlowPaths.build(w, out, name(s, snap), assigned).chart();
         if (assigned != null) {
             c.roles = people;
             c.roleNames = given;
+            c.rolesFromBoard = fromBoard;
         }
-        String by = given != null ? "依主持人寫的角色" : "依 " + people + " 個人";
+        String by = fromBoard ? "依白板上的人員" : given != null ? "依主持人寫的角色" : "依 " + people + " 個人";
         if (people != null && toAssign == 0)
             c.warnings.add("這段流程的步驟都是系統自動或外部系統做的，沒有要分給人的步驟，所以沒有" + by + "分配。");
         else if (people != null && assigned == null)
             c.warnings.add("這次沒辦法" + by + "分配，先照白板上寫的「誰」畫；可以再按［填參與角色］或打 /storming uml 再試一次。");
-        else if (assigned != null && given != null && assigned.names().size() < given.size())
+        else if (assigned != null && given != null && assigned.names().size() < given.size() && !fromBoard)
             c.warnings.add(quotedNames(given.stream().filter(x -> !assigned.names().contains(x)).toList())
                     + " 這次沒有分到步驟（AI 覺得事件牆上沒有他做的事）。如果不對，可以在白板補上他下的指令（藍色）再重畫。");
-        else if (assigned != null && assigned.names().size() < people)
+        else if (assigned != null && !fromBoard && assigned.names().size() < people)
             c.warnings.add("主持人說有 " + people + " 個人，但要分給人的步驟只分出 " + assigned.names().size() + " 個角色。");
         c.id = "f" + (s.flows.size() + 1);
         FlowChart earlier = s.flows.stream().filter(x -> !"SKIPPED".equals(x.status)).reduce((a, b) -> b).orElse(null);
@@ -116,7 +122,7 @@ public class StormFlowService {
         msg.postRows(s, FlowText.text(c), FlowText.rows(s, c));
         store.log(s.id, actor == null ? "bot" : actor, "flow_proposal", Map.of("flow", c.id, "nodes", c.nodes.size(),
                 "edges", c.edges.size(), "questions", c.questions.size(), "byLlm", c.byLlm, "carried", carried,
-                "roles", people == null ? 0 : people, "named", given != null, "lanes", c.lanes.size()));
+                "roles", people == null ? 0 : people, "named", given != null, "fromBoard", fromBoard, "lanes", c.lanes.size()));
         return "已起草流程圖，請大家看一下。";
     }
 

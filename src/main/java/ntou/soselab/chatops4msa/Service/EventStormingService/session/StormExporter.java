@@ -49,6 +49,7 @@ public final class StormExporter {
             for (Sticky s : v.stickies) byId.put(s.id, s);
             sb.append("\n## Aggregate 候選\n\n");
             for (Group g : v.groups) {
+                if ("REVISED".equals(g.status)) continue;   // the AI's newer version is listed instead
                 sb.append("- **").append(g.name).append("**（").append(g.status).append("）：");
                 List<String> names = new ArrayList<>();
                 for (String id : g.stickyIds) names.add(byId.containsKey(id) ? byId.get(id).text : id);
@@ -70,7 +71,8 @@ public final class StormExporter {
             sb.append("\n").append(FlowText.markdown(flow, "流程圖：" + flow.name + "（" + ("DRAWN".equals(flow.status) ? "已畫到白板" : "草稿") + "）"));
         if (!v.contexts.isEmpty()) {
             sb.append("\n## Bounded Context\n\n");
-            for (BoundedContext c : v.contexts) sb.append("- ").append(c.name).append("：").append(String.join("、", c.groupNames)).append("\n");
+            for (BoundedContext c : v.contexts) sb.append("- ").append(c.name).append("：").append(String.join("、", c.groupNames))
+                    .append(c.why == null || c.why.isBlank() ? "" : "（" + c.why + "）").append("\n");
         }
 
         sb.append("\n## 決策紀錄\n\n");

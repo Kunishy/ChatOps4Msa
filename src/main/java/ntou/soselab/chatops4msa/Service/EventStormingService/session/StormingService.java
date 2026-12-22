@@ -1,5 +1,6 @@
 package ntou.soselab.chatops4msa.Service.EventStormingService.session;
 
+import ntou.soselab.chatops4msa.Service.EventStormingService.bigpicture.PeopleDraft;
 import ntou.soselab.chatops4msa.Service.EventStormingService.bigpicture.StickyQuestions;
 import ntou.soselab.chatops4msa.Service.EventStormingService.bigpicture.TimelineStep;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.MiroEditor;
@@ -11,6 +12,7 @@ import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormKit;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormMessenger;
 import ntou.soselab.chatops4msa.Service.EventStormingService.design.StormDesignService;
 import ntou.soselab.chatops4msa.Service.EventStormingService.process.FlowRoles;
+import ntou.soselab.chatops4msa.Service.EventStormingService.process.ScopeCard;
 import ntou.soselab.chatops4msa.Service.EventStormingService.process.SegmentPicker;
 import ntou.soselab.chatops4msa.Service.EventStormingService.process.StormFlowService;
 import net.dv8tion.jda.api.interactions.components.buttons.Button;
@@ -36,7 +38,8 @@ import java.util.*;
  *   <li>{@link SessionSetup}: opening, joining, roles, novice or familiar mode</li>
  *   <li>{@link StepRunner}: [下一步] and what the bot does on entering each step</li>
  *   <li>{@link StickyQuestions}: questions about single stickies (整理, gaps, order) and their answers</li>
- *   <li>{@link TimelineStep}: cutting and ordering the timeline</li>
+ *   <li>{@link TimelineStep}: cutting and ordering the timeline; {@link PeopleDraft}: the AI's people and systems</li>
+ *   <li>{@link ScopeCard}: the range of a Process Modelling session</li>
  *   <li>{@link SegmentPicker}: Process Modelling zooming into a Big Picture segment</li>
  *   <li>{@link StormFlowService}: the UML activity diagram; {@link StormDesignService}: Software Design</li>
  *   <li>{@link SessionClosing}: open items, closing and locking a version</li>
@@ -54,6 +57,8 @@ public class StormingService {
     private final StickyQuestions questions;
     private final TimelineStep timeline;
     private final SegmentPicker segments;
+    private final PeopleDraft people;
+    private final ScopeCard scope;
     private final StepRunner steps;
     private final SessionClosing closing;
     private final StormDesignService design;
@@ -72,7 +77,9 @@ public class StormingService {
         this.questions = new StickyQuestions(kit, similarity, llm, editor);
         this.timeline = new TimelineStep(kit, llm, editor);
         this.segments = new SegmentPicker(kit, llm, editor, this);
-        this.steps = new StepRunner(kit, llm, setup, questions, timeline, design, flow);
+        this.people = new PeopleDraft(kit, llm, editor);
+        this.scope = new ScopeCard(kit, llm);
+        this.steps = new StepRunner(kit, llm, setup, questions, timeline, people, design, flow);
         this.closing = new SessionClosing(kit, llm, editor);
         this.chat = new PrivateChat(kit, privateLlm, editor, this);
     }
@@ -100,8 +107,20 @@ public class StormingService {
         Session s = setup.create(guildId, channelId, threadId, userId, userName, name, boardId, focus, stage, template, from);
         setup.postOpening(s, from);
         if (from != null && stage == Stage.PROCESS && from.stage == Stage.BIG_PICTURE) segments.offer(s, from);
+        if (stage == Stage.PROCESS) scope.post(s);
         steps.postNextButton(s);
         return s;
+    }
+
+    /** /storming start's source: null when fine (or empty), else what to tell the facilitator. */
+    public synchronized String sourceError(Stage stage, String source) {
+        Version found = source == null || source.isBlank() ? null : store.version(source).orElse(null);
+        return StormOpening.sourceError(stage, source, found, processVersions());
+    }
+
+    /** Locked Process Modelling versions: what a Software Design session can continue from. */
+    public synchronized List<Version> processVersions() {
+        return store.versions().stream().filter(v -> v.stage == Stage.PROCESS).toList();
     }
 
     /** Board members for the /storming join picker: [miroUserId, name]. */
@@ -166,7 +185,11 @@ public class StormingService {
 
     public synchronized String timelineArrange(Session s, String actor) {
         if (SessionSetup.demoOnly(s) != null) return SessionSetup.demoOnly(s);
-        return undo.undoable(s, actor, "提出時間軸順序", live -> timeline.arrange(live, actor));
+        return undo.undoable(s, actor, "提出時間軸順序", live -> {
+            String r = timeline.arrange(live, actor);
+            if (r.startsWith("已提出")) steps.claimTimelineStart(live); // cut by hand: no second cut after the cleanup answers
+            return r;
+        });
     }
 
     /** The timeline proposal's menus: drop the cut after phase k (merge) or cut phase k again (split). */
@@ -202,18 +225,12 @@ public class StormingService {
         return FlowRoles.rolesPrefill(live, live.flows.stream().filter(c -> c.id.equals(flowId)).findFirst().orElse(null));
     }
 
-    public synchronized String aggPropose(Session s, String actor) {
-        if (SessionSetup.demoOnly(s) != null) return SessionSetup.demoOnly(s);
-        return undo.undoable(s, actor, "提出 Aggregate 候選", live -> design.propose(live, actor));
-    }
-
-    public synchronized String aggCanvas(Session s, String actor, String name) {
-        if (SessionSetup.demoOnly(s) != null) return SessionSetup.demoOnly(s);
-        return undo.undoable(s, actor, "起草 Aggregate 設計畫布" + (name == null || name.isBlank() ? "" : "「" + name.trim() + "」"),
-                live -> design.canvas(live, actor, name));
-    }
+    /** The Aggregate, Context and backlog work only makes sense in a Software Design session. */
+    static final String DESIGN_ONLY = "這是 Software Design 的指令。要用的話，先用 `/storming start type:Software Design` 開一場"
+            + "（要接上一場 Process Modelling 就填 `source:`）。";
 
     public synchronized String contextAdd(Session s, String actor, String name, String contains) {
+        if (s.stage != Stage.DESIGN) return DESIGN_ONLY;
         if (SessionSetup.demoOnly(s) != null) return SessionSetup.demoOnly(s);
         return undo.undoable(s, actor, "新增 Context「" + name + "」", live -> design.contextAdd(live, actor, name, contains));
     }
@@ -226,6 +243,7 @@ public class StormingService {
 
     /** Read-only (posts a file): nothing to undo. */
     public synchronized String exportBacklog(Session s) {
+        if (s.stage != Stage.DESIGN) return DESIGN_ONLY;
         if (SessionSetup.demoOnly(s) != null) return SessionSetup.demoOnly(s);
         return design.exportBacklog(store.byId(s.id).orElse(s));
     }
@@ -286,11 +304,14 @@ public class StormingService {
     public synchronized String onModal(Session s, String actor, String actorName, String[] parts, String text) {
         Press b = Press.of(parts);
         if (b.is("fl")) return flowDraft(s, actor, text);   // the [填參與角色] form: a new draft, recorded there
-        String label = (b.is("bf") ? "自己寫主軸" : "modify".equals(b.arg(1)) ? "修改分群" : "拒絕分群")
-                + "（" + StormKit.truncate(text, 20) + "）";
+        String label = (b.is("bf") ? "自己寫主軸" : b.is("pp") ? "給 AI 的人員修改建議" : b.is("sc") ? ("write".equals(b.arg(0)) ? "寫主軸" : "給 AI 的範圍修改建議")
+                : b.is("bc") ? "給 AI 的邊界修改建議" : "modify".equals(b.arg(1)) ? "給 AI 的分群修改建議" : "拒絕分群") + "（" + StormKit.truncate(text, 20) + "）";
         return undo.undoable(s, actor, label, live -> switch (b.action()) {
             case "grp" -> design.onGroupModal(live, actor, actorName, b, text);
             case "bf" -> segments.writeFocus(live, actor, text);
+            case "pp" -> people.onSuggestion(live, actor, actorName, b.arg(0), text);
+            case "sc" -> scope.onForm(live, actor, actorName, b.arg(0), text);
+            case "bc" -> design.onContextSuggestion(live, actor, actorName, b.arg(0), text);
             default -> "已收到。";
         });
     }
@@ -307,18 +328,44 @@ public class StormingService {
             case "vote" -> steps.onVote(s, actor, b);
             case "recheck" -> steps.recheck(s);
             case "cf" -> steps.onConfirm(s, actor, actorName, b);
-            case "p" -> questions.answer(s, actor, actorName, b.arg(0), b.arg(1));
+            case "p" -> {
+                ButtonResult r = questions.answer(s, actor, actorName, b.arg(0), b.arg(1));
+                steps.afterCleanupAnswer(s);
+                yield r;
+            }
+            case "tlgo" -> steps.onStartTimeline(s, actor);
+            case "pp" -> people.onButton(s, actor, b);
+            case "sc" -> scope.onButton(s, actor);
             case "expand" -> questions.expand(s);
             case "tl" -> timeline.onButton(s, actor, actorName, b);
             case "bf" -> segments.onButton(s, actor, b);
             case "fl" -> flow.onButton(s, actor, actorName, b);
             case "grp" -> design.onGroupButton(s, actor, actorName, b);
             case "cv" -> design.onCanvasButton(s, actor, actorName, b);
+            case "bc" -> design.onContextButton(s, actor, b);
+            case "agg" -> aggButton(s, actor, b);
             case "oi" -> closing.onOpenItem(s, actor, actorName, b);
             case "riskall" -> closing.acceptAllRisks(s, actor, actorName);
             case "anon" -> chat.onAnon(s, actor, b);
             default -> ButtonResult.reply("這個按鈕已失效。");
         };
+    }
+
+    /**
+     * [重新分群] (agg:propose) and [重新起草全部畫布] / [重新起草這個] (agg:canvas[:group id]): the Aggregate step and
+     * the canvas step run these on their own; the buttons run them again, e.g. after the board changed.
+     */
+    private ButtonResult aggButton(Session s, String actor, Press b) {
+        if (s.stage != Stage.DESIGN) return ButtonResult.reply(DESIGN_ONLY);
+        if (SessionSetup.demoOnly(s) != null) return ButtonResult.reply(SessionSetup.demoOnly(s));
+        if ("propose".equals(b.arg(0))) return ButtonResult.reply(design.propose(s, actor));
+        String name = null;
+        if (!b.arg(1).isEmpty()) {
+            Group g = s.groups.stream().filter(x -> x.id.equals(b.arg(1))).findFirst().orElse(null);
+            if (g == null) return ButtonResult.reply("找不到這個 Aggregate，可能已經重新分群了。");
+            name = g.name;
+        }
+        return ButtonResult.reply(design.canvas(s, actor, name));
     }
 
     /** How a button press reads in /storming history (and in the undo notice). */
@@ -334,10 +381,14 @@ public class StormingService {
             case "modeend" -> "結束模式投票";
             case "next" -> "進入下一步";
             case "expand" -> "展開提醒";
+            case "tlgo" -> "開始排時間軸";
+            case "pp" -> "skip".equals(a1) ? "人員我們自己貼" : "把人員和外部系統貼到白板";
+            case "sc" -> "確認範圍";
             case "oi" -> "claim".equals(a1) ? "認領待辦" : "接受風險";
             case "riskall" -> "全部具名接受風險";
             case "cf" -> "確認第 " + a0 + " 段";
             case "grp" -> "接受分群";
+            case "bc" -> "採用 Bounded Context 草稿";
             case "cv" -> switch (a1) {
                 case "r" -> "回答設計畫布的規則";
                 case "t", "z" -> "選設計畫布的" + ("t".equals(a1) ? "流量" : "大小");
@@ -348,6 +399,7 @@ public class StormingService {
             case "fl" -> "q".equals(a1) ? "回答流程圖的路徑" : "apply".equals(a1) ? "把流程圖畫到白板" : "流程圖先不畫";
             case "bf" -> "move".equals(a0) ? "把第 " + a1 + " 段搬到白板" : "skip".equals(a0) ? "先不搬" : "自己寫主軸";
             case "recheck" -> "重新檢查";
+            case "agg" -> "propose".equals(a0) ? "重新分群" : a1.isEmpty() ? "重新起草全部畫布" : "重新起草設計畫布";
             case "anon" -> "post".equals(a1) ? "不具名的 Hot Spot" : "不貼不具名的 Hot Spot";
             default -> "按鈕 " + b.action();
         };

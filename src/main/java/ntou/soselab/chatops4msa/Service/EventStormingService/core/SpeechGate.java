@@ -16,7 +16,7 @@ public final class SpeechGate {
     public enum Kind {
         STEP_INFO, SLOWDOWN_PROPOSAL, GAP_QUESTION, NOISE_QUESTION, ORDER_QUESTION,
         PEOPLE_QUESTION, HOTSPOT_QUESTION, TRIGGER_REPORT, CONFIRM_CHECKLIST, VOTE, GROUP_PROPOSAL, RULE_REPORT,
-        CANVAS_PROPOSAL, FLOW_PROPOSAL
+        CANVAS_PROPOSAL, FLOW_PROPOSAL, PEOPLE_DRAFT, SCOPE_DRAFT, CONTEXT_DRAFT
     }
 
     public static boolean allow(Session session, Kind kind) {
@@ -25,11 +25,11 @@ public final class SpeechGate {
         if (kind == Kind.STEP_INFO) return true;
         return switch (step) {
             case BP_BRAINSTORM, PM_EVENTS -> kind == Kind.SLOWDOWN_PROPOSAL;   // record only
-            case BP_TIMELINE -> false;                                          // the bot proposes the cut itself; no other questions
+            case BP_TIMELINE -> kind == Kind.NOISE_QUESTION;                    // cleanup first; the cut is the bot's own proposal
             case BP_VOTING -> kind == Kind.VOTE;                                // no new gaps after voting starts
             case BP_GAPS -> kind == Kind.GAP_QUESTION;
-            case BP_CLEANUP -> kind == Kind.NOISE_QUESTION;
-            case BP_PEOPLE -> kind == Kind.ORDER_QUESTION || kind == Kind.PEOPLE_QUESTION;
+            case BP_PEOPLE -> kind == Kind.ORDER_QUESTION || kind == Kind.PEOPLE_QUESTION || kind == Kind.PEOPLE_DRAFT;
+            case PM_SETUP -> kind == Kind.SCOPE_DRAFT;
             case BP_HOTSPOTS -> kind == Kind.HOTSPOT_QUESTION;
             case PM_TRIGGERS -> kind == Kind.TRIGGER_REPORT;
             case PM_EXCEPTIONS -> kind == Kind.GAP_QUESTION;
@@ -38,6 +38,7 @@ public final class SpeechGate {
             case SD_AGGREGATES -> kind == Kind.GROUP_PROPOSAL;
             case SD_RULES -> kind == Kind.RULE_REPORT;
             case SD_CANVAS -> kind == Kind.CANVAS_PROPOSAL;
+            case SD_CONTEXTS -> kind == Kind.CONTEXT_DRAFT;
             default -> false;
         };
     }

@@ -1,5 +1,7 @@
 package ntou.soselab.chatops4msa.Service.EventStormingService.session;
 
+import ntou.soselab.chatops4msa.Service.EventStormingService.bigpicture.PeopleDraft;
+import ntou.soselab.chatops4msa.Service.EventStormingService.design.BoundedContexts;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.MiroEditor;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.ButtonResult;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.Press;
@@ -112,7 +114,10 @@ public class SessionClosing {
         if (!s.isFacilitator(actor)) return "只有主持人可以結束這場。";
         if (s.step == Step.CLOSED) return "這場已經結束。";
         List<OpenItem> unowned = s.openItems.stream().filter(o -> "OPEN".equals(o.status) && o.ownerId == null).toList();
-        long pending = s.proposals.stream().filter(p -> !p.resolved && !"MODE".equals(p.kind) && !"TIMELINE".equals(p.kind)).count();
+        // drafts the bot offered (the timeline, the people) are not questions: nobody has to answer them to close
+        long pending = s.proposals.stream().filter(p -> !p.resolved && !"MODE".equals(p.kind) && !"TIMELINE".equals(p.kind)
+                && !StepRunner.TIMELINE_WAIT.equals(p.kind) && !PeopleDraft.KIND.equals(p.kind)
+                && !BoundedContexts.KIND.equals(p.kind)).count();
         if (!unowned.isEmpty() || pending > 0) {
             for (OpenItem o : unowned)
                 kit.msg.post(s, "未處理：" + o.text + "\n要有人認領，或由主持人／領域專家具名接受風險。",
@@ -180,7 +185,7 @@ public class SessionClosing {
             json = "{}";
         }
         String base = s.stage == Stage.BIG_PICTURE ? "big-picture" : s.stage == Stage.PROCESS ? "process-level" : "software-design";
-        String next = s.stage == Stage.PROCESS ? "要接著做 Software Design，可以用 `/storming design start source:" + v.id + "`。" : "";
+        String next = s.stage == Stage.PROCESS ? "要接著做 Software Design，可以用 `/storming start type:Software Design source:" + v.id + "`。" : "";
         kit.msg.postFiles(s, "已鎖定為「" + v.id + "」，之後不能再新增。" + next,
                 List.of(StormMessenger.file(base + ".json", json), StormMessenger.file(base + ".md", StormExporter.markdown(v, votes))));
         if (summary != null && (!summary.decisionCandidates().isEmpty() || !summary.termCandidates().isEmpty())) {

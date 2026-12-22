@@ -1,5 +1,6 @@
 package ntou.soselab.chatops4msa.Service.EventStormingService.session;
 
+import ntou.soselab.chatops4msa.Service.EventStormingService.bigpicture.PeopleDraft;
 import ntou.soselab.chatops4msa.Service.EventStormingService.bigpicture.StickyQuestions;
 import ntou.soselab.chatops4msa.Service.EventStormingService.bigpicture.TimelineStep;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.ButtonResult;
@@ -27,22 +28,26 @@ public class StepRunner {
 
     public static final int HOTSPOT_VOTES = 3;
     private static final int WALL_PART = 8;
+    /** A marker proposal: open while 整理並排時間軸 waits for the cleanup answers before cutting the timeline. */
+    static final String TIMELINE_WAIT = "TIMELINE_WAIT";
 
     private final StormKit kit;
     private final StormLlm llm;
     private final SessionSetup setup;
     private final StickyQuestions questions;
     private final TimelineStep timeline;
+    private final PeopleDraft people;
     private final StormDesignService design;
     private final StormFlowService flow;
 
     StepRunner(StormKit kit, StormLlm llm, SessionSetup setup, StickyQuestions questions, TimelineStep timeline,
-               StormDesignService design, StormFlowService flow) {
+               PeopleDraft people, StormDesignService design, StormFlowService flow) {
         this.kit = kit;
         this.llm = llm;
         this.setup = setup;
         this.questions = questions;
         this.timeline = timeline;
+        this.people = people;
         this.design = design;
         this.flow = flow;
     }
@@ -58,6 +63,7 @@ public class StepRunner {
         }
         Step next = s.step.next();
         if (next == null) return "這是最後一步了，請用 /storming close 結束。";
+        claimTimelineStart(s); // moving on without the timeline: nothing waits for it any more
         s.step = next;
         s.stepStartedAt = System.currentTimeMillis();
         kit.store.save(s);
@@ -80,18 +86,22 @@ public class StepRunner {
     void postNextButton(Session s) {
         Step next = s.step.next();
         if (next == null) {
-            kit.msg.post(s, "這是最後一步。做完後主持人用 /storming close 結束並鎖定。");
+            kit.msg.post(s, "這是最後一步，做完主持人用 `/storming close` 結束並鎖定。");
             return;
         }
-        kit.msg.post(s, "這一步做完後，主持人按下面的按鈕往下走。",
-                List.of(Button.primary(StormIds.button(s, "next", next.name()), "下一步：" + next.label)));
+        List<Button> buttons = new ArrayList<>(List.of(Button.primary(StormIds.button(s, "next", next.name()), "下一步：" + next.label)));
+        if (StormTemplate.of(s).readsBoard && s.step == Step.SD_AGGREGATES)
+            buttons.add(Button.secondary(StormIds.button(s, "agg", "propose"), "重新分群"));
+        else if (StormTemplate.of(s).readsBoard && s.step == Step.SD_CANVAS)
+            buttons.add(Button.secondary(StormIds.button(s, "agg", "canvas"), "重新起草全部畫布"));
+        kit.msg.post(s, "做完這一步，主持人按：", buttons);
     }
 
     /** st:{session}:next:{step it leads to}. */
     ButtonResult onNextButton(Session s, String actor, Press b) {
         if (!s.isFacilitator(actor)) return ButtonResult.reply("只有主持人可以進入下一步。");
         Step expected = s.step.next();
-        if (s.step == Step.CLOSED || expected == null || !expected.name().equals(b.arg(0)))
+        if (s.step == Step.CLOSED || expected == null || !expected.name().equals(stepName(b.arg(0))))
             return new ButtonResult("這個按鈕已經過期，現在在「" + s.step.label + "」。", null, true);
         String r = next(s, actor);
         return r.startsWith("已進入") ? ButtonResult.done("→ 主持人進入「" + expected.label + "」") : ButtonResult.reply(r);
@@ -111,21 +121,19 @@ public class StepRunner {
     private void enter(Session s) {
         StormTemplate tpl = StormTemplate.of(s);
         if (!tpl.readsBoard) {
-            kit.msg.post(s, "（這場的白板是「" + tpl.label + "」，bot 只提供範例、不讀白板，所以這一步我不提問。）");
+            kit.msg.post(s, "（「" + tpl.label + "」我只提供範例、不讀白板，這一步不提問。）");
             return;
         }
         switch (s.step) {
-            case BP_BRAINSTORM, PM_EVENTS -> {
+            case BP_BRAINSTORM -> markBaseline(s);
+            case PM_EVENTS -> {
                 markBaseline(s);
-                kit.msg.post(s, "開始各自發想。這段時間我只記錄、不說話；新增明顯變慢時我會問要不要結束。");
+                if (s.scope != null && s.scope.confirmed())
+                    kit.msg.post(s, "📌 只寫「" + s.scope.start + "」到「" + s.scope.end + "」之間的事件"
+                            + (s.scope.excludes.isEmpty() ? "" : "（不談：" + String.join("、", s.scope.excludes) + "）") + "。");
             }
             case BP_GAPS, PM_EXCEPTIONS -> gaps(s);
-            case BP_CLEANUP -> questions.cleanup(s);
-            case BP_TIMELINE -> {
-                kit.msg.post(s, "我先把事件切段、排好順序，大約需要半分鐘。切好後由主持人決定怎麼切、要不要套用。");
-                String r = timeline.propose(s);
-                if (!r.startsWith("已提出")) kit.msg.post(s, r);
-            }
+            case BP_TIMELINE -> cleanupThenTimeline(s);
             case BP_PEOPLE -> people(s);
             case BP_HOTSPOTS -> hotspots(s);
             case BP_VOTING -> voting(s);
@@ -135,11 +143,71 @@ public class StepRunner {
             case SD_AGGREGATES -> design.propose(s, null);
             case SD_RULES -> design.checkRules(s, true);
             case SD_CANVAS -> design.canvas(s, null, null);
-            case SD_CONTEXTS -> kit.msg.post(s, "請用 `/storming context add name:<名稱> contains:<Aggregate 名稱，用逗號分隔>` 劃出 Bounded Context。");
+            case SD_CONTEXTS -> design.proposeContexts(s);
             case SD_EXPORT -> design.exportBacklog(s);
             default -> {
             }
         }
+    }
+
+    /** A [下一步] button's step name; an old 整理重複與雜訊 button counts as the step it became part of. */
+    private static String stepName(String arg) {
+        try {
+            return Step.fromName(arg).name();
+        } catch (IllegalArgumentException e) {
+            return arg;
+        }
+    }
+
+    // ---------------- 整理並排時間軸 ----------------
+
+    /**
+     * 整理 first: the bot asks about duplicates and noise. The timeline is cut once every asked question is
+     * answered, or when the facilitator presses [開始排時間軸]; with nothing to ask it is cut right away.
+     */
+    private void cleanupThenTimeline(Session s) {
+        questions.cleanup(s);
+        if (!StickyQuestions.cleanupOpen(s)) {
+            proposeTimeline(s);
+            return;
+        }
+        kit.proposal(s, TIMELINE_WAIT, null, List.of(), null, 0);
+        kit.store.save(s);
+        kit.msg.post(s, "問題都答完我就排時間軸；主持人也可以先按［開始排時間軸］，沒答的之後還能回。",
+                List.of(Button.primary(StormIds.button(s, "tlgo"), "開始排時間軸")));
+    }
+
+    private void proposeTimeline(Session s) {
+        kit.msg.post(s, "切段、排順序中（約半分鐘）…");
+        String r = timeline.propose(s);
+        if (!r.startsWith("已提出")) kit.msg.post(s, r);
+    }
+
+    /** st:{session}:tlgo, [開始排時間軸]: the facilitator does not wait for the rest of the cleanup answers. */
+    ButtonResult onStartTimeline(Session s, String actor) {
+        if (!s.isFacilitator(actor)) return ButtonResult.reply("由主持人決定什麼時候開始排。");
+        if (s.step != Step.BP_TIMELINE) return new ButtonResult("這個按鈕已經過期，現在在「" + s.step.label + "」。", null, true);
+        if (!claimTimelineStart(s)) return new ButtonResult("時間軸已經開始排了；要重排用 `/storming timeline arrange`。", null, true);
+        proposeTimeline(s);
+        return ButtonResult.done("→ 主持人開始排時間軸");
+    }
+
+    /** After a cleanup answer: the last open question starts the timeline. */
+    void afterCleanupAnswer(Session s) {
+        if (s.step != Step.BP_TIMELINE || StickyQuestions.cleanupOpen(s) || !claimTimelineStart(s)) return;
+        proposeTimeline(s);
+    }
+
+    /**
+     * Marks the waiting timeline as started (by the button, the last answer or /storming timeline arrange); false
+     * when nothing was waiting, so it is cut only once.
+     */
+    boolean claimTimelineStart(Session s) {
+        Proposal wait = s.proposals.stream().filter(p -> TIMELINE_WAIT.equals(p.kind) && !p.resolved).findFirst().orElse(null);
+        if (wait == null) return false;
+        wait.resolved = true;
+        kit.store.save(s);
+        return true;
     }
 
     // ---------------- Brainstorming ----------------
@@ -170,7 +238,7 @@ public class StepRunner {
             s.lastSlowdownProposalAt = now;
             changed = true;
             long recent = seen.stream().filter(t -> t > now - 2 * 60_000L).count();
-            kit.msg.post(s, "最近 2 分鐘只新增 " + recent + " 張，要結束 Brainstorming 嗎？（由主持人決定）",
+            kit.msg.post(s, "最近 2 分鐘只新增 " + recent + " 張，要結束發想嗎？（主持人決定）",
                     List.of(Button.primary(StormIds.button(s, "end", "yes"), "結束"), Button.secondary(StormIds.button(s, "end", "wait"), "再等等")));
             kit.store.log(s.id, "bot", "slowdown_proposal", Map.of("recent", recent, "total", seen.size()));
         }
@@ -209,10 +277,15 @@ public class StepRunner {
         kit.store.save(s);
     }
 
+    /**
+     * The AI drafts who does what and which outside systems are touched (PeopleDraft). The order is checked only
+     * when the bot did not lay out the timeline itself; the people who wrote little are asked privately.
+     */
     private void people(Session s) {
         BoardSnapshot snap = kit.read(s);
         if (snap == null) return;
-        if (SpeechGate.allow(s, SpeechGate.Kind.ORDER_QUESTION)) {
+        people.propose(s);
+        if (s.timeline == null && SpeechGate.allow(s, SpeechGate.Kind.ORDER_QUESTION)) {
             for (StormLlm.OrderIssue issue : llm.checkOrder(s, StormRules.byX(snap.ofType(StickyType.EVENT)))) {
                 Proposal p = kit.proposal(s, "ORDER", null, issue.stickyId().isBlank() ? List.of() : List.of(issue.stickyId()), issue.question(), 0);
                 p.messageId = "posted";
@@ -222,12 +295,11 @@ public class StepRunner {
         }
         if (SpeechGate.allow(s, SpeechGate.Kind.PEOPLE_QUESTION)) {
             questions.releaseLater(s, "external_system", snap);
-            List<String> quiet = quietParticipants(s, snap);
-            if (!quiet.isEmpty()) {
-                String text = "有要補的角色或外部系統嗎？你們熟悉的部分可能還有人沒寫到。";
-                if (s.mode == Mode.NOVICE) quiet.forEach(id -> kit.msg.dm(id, "（" + s.name + "）" + text));
-                else kit.msg.post(s, String.join("、", quiet.stream().map(id -> "<@" + id + ">").toList()) + "，" + text);
-            }
+            // privately, so the thread is not filled with reminders
+            boolean drafted = s.proposals.stream().anyMatch(p -> PeopleDraft.KIND.equals(p.kind) && !p.resolved);
+            String text = drafted ? "AI 猜的人員和外部系統，你熟悉的部分有沒有不對或漏掉的？可以在討論串按［提出修改］。"
+                    : "有要補的人員或外部系統嗎？你熟悉的部分可能還沒人寫到。";
+            for (String id : quietParticipants(s, snap)) kit.msg.dm(id, "（" + s.name + "）" + text);
         }
         kit.store.save(s);
     }
@@ -249,8 +321,8 @@ public class StepRunner {
         questions.releaseLater(s, "question", snap);
         List<String> pivotal = TimelineStep.pivotalTexts(s, snap);
         if (!pivotal.isEmpty())
-            kit.msg.post(s, "關鍵事件在切時間軸時已經決定了：" + String.join("、", pivotal) + "（白板上分隔線前的那張）。要改切法可以 /storming timeline arrange 重排。");
-        else if (s.mode == Mode.NOVICE) kit.msg.post(s, "哪幾個事件改變了流程的走向？請在那幾張事件旁標上「關鍵事件」。");
+            kit.msg.post(s, "關鍵事件（切時間軸時定的，分隔線前那張）：" + String.join("、", pivotal) + "。");
+        else if (s.mode == Mode.NOVICE) kit.msg.post(s, "哪幾個事件改變了流程的走向？在那幾張旁標上「關鍵事件」。");
         kit.store.save(s);
     }
 
@@ -262,7 +334,7 @@ public class StepRunner {
             kit.msg.post(s, "白板上沒有 Hot Spot，沒有東西可以投票。");
             return;
         }
-        kit.msg.post(s, "開始投票：每人 " + HOTSPOT_VOTES + " 票，再按一次可以取消。投票期間我不提出新的問題。");
+        kit.msg.post(s, "投票：每人 " + HOTSPOT_VOTES + " 票，再按一次取消。");
         for (int i = 0; i < hot.size(); i += 25) {
             List<Button> buttons = new ArrayList<>();
             for (Sticky h : hot.subList(i, Math.min(hot.size(), i + 25)))
@@ -295,13 +367,14 @@ public class StepRunner {
         StringBuilder sb = new StringBuilder("已補齊 " + (events - noCommand.size()) + "／" + events + " 個事件的 Command。");
         if (!noCommand.isEmpty()) {
             sb.append("\n還沒有 Command 的事件：").append(String.join("、", noCommand.stream().map(x -> "「" + x.text + "」").toList()));
-            if (s.mode == Mode.NOVICE) sb.append("\n為什麼：每個事件都要知道是什麼動作造成的，Command 請貼在事件左邊。");
+            if (s.mode == Mode.NOVICE) sb.append("\n（Command 貼在事件左邊）");
         }
         if (!noActor.isEmpty())
             sb.append("\n還沒有 Actor 的 Command：").append(String.join("、", noActor.stream().map(x -> "「" + x.text + "」").toList()));
         kit.msg.post(s, sb.toString(), List.of(Button.secondary(StormIds.button(s, "recheck"), "重新檢查")));
     }
 
+    /** 劃邊界: which Aggregates there are to put in a Bounded Context, and how. */
     /** [重新檢查] under the trigger report. */
     ButtonResult recheck(Session s) {
         triggers(s);
@@ -313,7 +386,7 @@ public class StepRunner {
         BoardSnapshot snap = kit.read(s);
         if (snap == null) return;
         List<Sticky> events = StormRules.byX(snap.ofType(StickyType.EVENT));
-        kit.msg.post(s, "請領域專家逐段確認事件牆：");
+        kit.msg.post(s, "請領域專家逐段確認：");
         for (int i = 0; i < events.size(); i += WALL_PART) {
             List<Sticky> part = events.subList(i, Math.min(events.size(), i + WALL_PART));
             String number = String.valueOf(i / WALL_PART + 1);

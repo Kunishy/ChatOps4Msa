@@ -27,8 +27,7 @@ public final class StormModel {
         BP_SETUP(Stage.BIG_PICTURE, "開場"),
         BP_BRAINSTORM(Stage.BIG_PICTURE, "各自發想"),
         BP_GAPS(Stage.BIG_PICTURE, "找缺口"),
-        BP_CLEANUP(Stage.BIG_PICTURE, "整理重複與雜訊"),
-        BP_TIMELINE(Stage.BIG_PICTURE, "排時間軸"),
+        BP_TIMELINE(Stage.BIG_PICTURE, "整理並排時間軸"),
         BP_PEOPLE(Stage.BIG_PICTURE, "人員與外部系統"),
         BP_HOTSPOTS(Stage.BIG_PICTURE, "Hot Spot 與關鍵事件"),
         BP_VOTING(Stage.BIG_PICTURE, "投票"),
@@ -54,6 +53,15 @@ public final class StormModel {
         Step(Stage stage, String label) {
             this.stage = stage;
             this.label = label;
+        }
+
+        /**
+         * Reads a stored step name. 整理重複與雜訊 (BP_CLEANUP) used to be a step of its own and is now the first half
+         * of 整理並排時間軸, so sessions saved in it (and its old [下一步] buttons) land there.
+         */
+        @com.fasterxml.jackson.annotation.JsonCreator
+        public static Step fromName(String name) {
+            return "BP_CLEANUP".equals(name) ? BP_TIMELINE : valueOf(name);
         }
 
         public static List<Step> stepsOf(Stage stage) {
@@ -150,12 +158,17 @@ public final class StormModel {
         public String name;
         public List<String> stickyIds = new ArrayList<>();
         public String reason;
-        public String status = "PROPOSED"; // PROPOSED, ACCEPTED, MODIFIED, REJECTED
+        /** MODIFIED: accepted with a note (older sessions); REVISED: replaced by the AI's new version of it. */
+        public String status = "PROPOSED"; // PROPOSED, ACCEPTED, MODIFIED, REJECTED, REVISED
+        /** The group this one is the AI's new version of, after someone asked for a change. */
+        public String revisedFrom;
     }
 
     public static class BoundedContext {
         public String name;
         public List<String> groupNames = new ArrayList<>();
+        /** Why these Aggregates are one context (the AI's draft, or empty when typed by hand). */
+        public String why;
     }
 
     /**
@@ -212,6 +225,8 @@ public final class StormModel {
         public Integer roles;
         /** The role names the facilitator wrote; set when the LLM put the steps in them. */
         public List<String> roleNames;
+        /** roleNames are the people stickies on the board (nobody wrote roles): the LLM gave them the steps nobody wrote a person for. */
+        public boolean rolesFromBoard;
         public String status = "PROPOSED"; // PROPOSED, DRAWN, SKIPPED, REPLACED
         public String frameId;
         /** What the bot put in the frame: shapes and texts, and the arrows between them. */
@@ -348,6 +363,8 @@ public final class StormModel {
         public String sourcePlan;
         public int pickedSegment;
         public String workFrameId;
+        /** Process Modelling: the range of the process this session zooms into (框定範圍); null before it is drafted. */
+        public Scope scope;
         /** Undo stack, newest last. /storming undo reverts the newest record. */
         public List<UndoRecord> undo = new ArrayList<>();
 
@@ -360,6 +377,30 @@ public final class StormModel {
             if (isFacilitator(discordId)) return Role.FACILITATOR;
             Participant p = participants.get(discordId);
             return p == null ? null : p.role;
+        }
+    }
+
+    /**
+     * The range of a Process Modelling session: where the process starts and ends, and what is in and out. The AI
+     * drafts it from the 主軸; people suggest changes; the facilitator confirms it.
+     */
+    public static class Scope {
+        public String focus;
+        public String start;
+        public String end;
+        public List<String> includes = new ArrayList<>();
+        public List<String> excludes = new ArrayList<>();
+        public String status = "PROPOSED"; // PROPOSED, CONFIRMED
+        public String confirmedBy;
+
+        /** One line for the AI and the step messages: 主軸（從「起點」到「終點」；不談：…）. */
+        public String line() {
+            return focus + "（從「" + start + "」到「" + end + "」"
+                    + (excludes.isEmpty() ? "" : "；不談：" + String.join("、", excludes)) + "）";
+        }
+
+        public boolean confirmed() {
+            return "CONFIRMED".equals(status);
         }
     }
 

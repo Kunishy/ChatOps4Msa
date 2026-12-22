@@ -68,10 +68,8 @@ public class SessionSetup {
         kit.msg.post(s, StormOpening.card(s));
         postDemo(s, StormTemplate.of(s));
         kit.msg.post(s, StepGuide.intro(s.step, StormTemplate.of(s).readsBoard));
-        kit.msg.post(s, "這場要用新手模式還是熟悉模式？\n"
-                        + "- 新手模式：每一類問題都逐張問，並附上為什麼。\n"
-                        + "- 熟悉模式：只逐張問重複、超出範圍、意思不明，其他類型只提醒一句。\n"
-                        + "多數決，平手由主持人決定。主持人可以按［結束投票］直接定案，不用等所有人投完。",
+        kit.msg.post(s, "選模式（多數決，主持人可按［結束投票］直接定案）：\n"
+                        + "新手＝每類問題逐張問並附理由；熟悉＝只逐張問重複、超出範圍、意思不明。",
                 List.of(Button.primary(StormIds.button(s, "mode", "NOVICE"), "新手模式"),
                         Button.secondary(StormIds.button(s, "mode", "FAMILIAR"), "熟悉模式"),
                         Button.success(StormIds.button(s, "modeend"), "結束投票")));
@@ -85,7 +83,7 @@ public class SessionSetup {
             for (String q : source.deferredQuestions) sb.append("\n- 待查：").append(q);
             kit.msg.post(s, sb.toString());
         }
-        if (kit.token(s) == null) kit.msg.post(s, "提醒：主持人還沒有連線 Miro，請先跑 `/miro_connect`，我才讀得到白板。");
+        if (kit.token(s) == null) kit.msg.post(s, "提醒：主持人還沒連 Miro，請先跑 `/miro_connect`，我才讀得到白板。");
     }
 
     /** Demo image of the session's board, with a menu of the stage's other boards. */
@@ -173,7 +171,7 @@ public class SessionSetup {
         kit.store.log(s.id, actor, "storm_add_people", Map.of("added", added));
         String mentions = added.stream().map(id -> "<@" + id + ">").collect(java.util.stream.Collectors.joining("、"));
         kit.msg.post(s, "<@" + actor + "> 把 " + mentions + " 加進「" + s.name + "」了，這場的發言與決定會被記錄。\n"
-                + "想讓 bot 認出哪些便利貼是你寫的，可以按下面的按鈕對應你的 Miro 帳號（選填）。", List.of(miroLinkButton(s)));
+                + "想讓 bot 認出你寫的便利貼，可以對應 Miro 帳號（選填）。", List.of(miroLinkButton(s)));
         return "已把 " + added.size() + " 人加進這一場，討論串裡有通知他們" + skipped + "。";
     }
 
@@ -257,14 +255,13 @@ public class SessionSetup {
         else return "模式還沒決定（平手或沒人投票），請主持人先按一下模式按鈕。";
         s.mode = mode;
         kit.decide(s, "MODE", List.of(), mode.name(), "新手 " + novice + " 票、熟悉 " + familiar + " 票", actor);
-        kit.msg.post(s, "這場用" + StormKit.modeLabel(mode) + "模式。");
         // the color card is about the event walls; Example Mapping and the canvases use colors differently
-        if (mode == Mode.NOVICE && StormTemplate.of(s).readsBoard) {
-            kit.msg.post(s, "新手規則卡：\n"
-                    + "- 事件寫成「已經發生的事」，例如「職缺已建立」，而不是「建立職缺」。\n"
-                    + "- 顏色：橙＝事件、藍＝Command、黃＝Actor、淺黃大張＝外部系統、粉紅＝Hot Spot、紫＝Policy、綠＝Read Model。\n"
-                    + "- 不確定的事就貼粉紅色 Hot Spot，不用急著解決。");
-        }
+        if (mode == Mode.NOVICE && StormTemplate.of(s).readsBoard)
+            kit.msg.post(s, "這場用新手模式。規則卡：\n"
+                    + "- 事件寫「已經發生的事」：「職缺已建立」，不是「建立職缺」。\n"
+                    + "- 顏色：橙＝事件、藍＝Command、黃＝人員、淺黃＝外部系統、粉紅＝Hot Spot、紫＝Policy、綠＝Read Model。\n"
+                    + "- 不確定就貼粉紅色 Hot Spot，不用急著解決。");
+        else kit.msg.post(s, "這場用" + StormKit.modeLabel(mode) + "模式。");
         return null;
     }
 }

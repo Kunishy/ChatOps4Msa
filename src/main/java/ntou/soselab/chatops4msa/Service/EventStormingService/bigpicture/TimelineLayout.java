@@ -238,37 +238,36 @@ public final class TimelineLayout {
             n++;
         }
         if (mode == Mode.NOVICE)
-            sb.append("\n\n（「／」表示放在同一欄、上下疊：意思相同或同時發生。重複的便利貼不會被刪掉，之後再討論要不要合併。✂ 的地方就是關鍵事件：流程在那裡轉折。）");
+            sb.append("\n\n（「／」＝同一欄上下疊：意思相同或同時發生；✂＝關鍵事件，流程在那裡轉折。）");
 
         if (!plan.fixes().isEmpty()) {
             sb.append("\n\n我先自己修正了：");
             for (String f : plan.fixes()) sb.append("\n・").append(f);
         }
         if (!plan.off().isEmpty()) {
-            sb.append("\n\n不排進時間軸的 ").append(plan.off().size()).append(" 張（感想、需求、問句、系統名稱或超出主軸；套用後放到時間軸下方，不會刪除）：");
+            sb.append("\n\n不排進時間軸的 ").append(plan.off().size()).append(" 張（放到時間軸下方，不刪除）：");
             sb.append(String.join("、", plan.off().stream().map(o -> text(byId, o.id())).toList()));
         }
         if (!plan.wrongColor().isEmpty()) {
-            sb.append("\n\n這幾張不是橙色，但讀起來是事件，所以排進了時間軸（顏色沒有改）：");
+            sb.append("\n\n不是橙色但讀起來是事件，排進了時間軸（顏色沒改）：");
             sb.append(String.join("、", plan.wrongColor().stream().map(id -> text(byId, id)).toList()));
         }
         if (!plan.unsure().isEmpty()) {
-            sb.append("\n\n段內先後我拿不準的 ").append(plan.unsure().size()).append(" 張，套用後可以直接在白板上調：");
+            sb.append("\n\n段內先後拿不準的 ").append(plan.unsure().size()).append(" 張（套用後可以在白板上調）：");
             sb.append(String.join("、", plan.unsure().stream().map(u -> text(byId, u.id())).toList()));
         }
         int attached = (int) plan.attach().keySet().stream().filter(byId::containsKey).count();
         long others = board.stream().filter(s -> s.type != StickyType.EVENT && !plan.wrongColor().contains(s.id)
                 && String.valueOf(s.parentFrameId).equals(String.valueOf(layout.frameId()))).count();
         if (others > 0)
-            sb.append("\n\n其他顏色的便利貼 ").append(others).append(" 張：").append(attached)
-                    .append(" 張會跟著它在講的事件一起移動，其餘放到時間軸下方。");
-        sb.append("\n\n套用後會移動 ").append(layout.moves().size()).append(" 張，並在每段上方加段名、段和段之間畫分隔線；只改位置，不改內容、不刪除。");
+            sb.append("\n\n其他顏色的 ").append(others).append(" 張：").append(attached)
+                    .append(" 張跟著事件移動，其餘放到時間軸下方。");
+        sb.append("\n\n套用會移動 ").append(layout.moves().size()).append(" 張、加段名和分隔線（只改位置，不刪除）");
         if (layout.growsFrame())
-            sb.append("時間軸比白板框長，白板框會從 ").append(Math.round(layout.oldWidth())).append("×").append(Math.round(layout.oldHeight()))
-                    .append(" 加大到 ").append(Math.round(layout.newWidth())).append("×").append(Math.round(layout.newHeight())).append("（左上角不動）。");
+            sb.append("，白板框加大到 ").append(Math.round(layout.newWidth())).append("×").append(Math.round(layout.newHeight()));
+        sb.append("，可以 /storming undo 還原。");
         if (!layout.notInFrame().isEmpty())
             sb.append("有 ").append(layout.notInFrame().size()).append(" 張事件不在同一個白板框裡，不會移動。");
-        sb.append("\n主持人決定：全部照這樣、拿掉某個切點（兩段合併）、或某段再切。");
         return sb.toString();
     }
 
@@ -278,7 +277,7 @@ public final class TimelineLayout {
         if (open.isEmpty()) return null;
         Map<String, Sticky> byId = new HashMap<>();
         for (Sticky s : board) byId.put(s.id, s);
-        StringBuilder sb = new StringBuilder("需要大家決定的 " + open.size() + " 題（參加的人都可以按；沒人回答就照我的判斷）：");
+        StringBuilder sb = new StringBuilder("這 " + open.size() + " 題請大家選（沒人選就照我的判斷）：");
         int n = 1;
         for (TimelinePlan.Question q : plan.questions()) {
             if (q.answered()) continue;

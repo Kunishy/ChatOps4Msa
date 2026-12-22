@@ -80,8 +80,8 @@ public class StormCommandListener extends ListenerAdapter {
         String full = event.getFullCommandName();
         User user = event.getUser();
 
-        if (full.equals("storming start") || full.equals("storming design start")) {
-            startSession(event, full.equals("storming design start"));
+        if (full.equals("storming start")) {
+            startSession(event);
             return;
         }
         if (full.equals("storming reset")) {
@@ -134,8 +134,6 @@ public class StormCommandListener extends ListenerAdapter {
                 String roles = str(event, "roles");
                 async(event, () -> storm.flowDraft(s, user.getId(), roles));
             }
-            case "storming agg propose" -> async(event, () -> storm.aggPropose(s, user.getId()));
-            case "storming agg canvas" -> async(event, () -> storm.aggCanvas(s, user.getId(), str(event, "name")));
             case "storming check rules" -> async(event, () -> storm.checkRules(s));
             case "storming context add" -> async(event, () -> storm.contextAdd(s, user.getId(), str(event, "name"), str(event, "contains")));
             case "storming export backlog" -> async(event, () -> storm.exportBacklog(s));
@@ -143,7 +141,7 @@ public class StormCommandListener extends ListenerAdapter {
         }
     }
 
-    private void startSession(SlashCommandInteractionEvent event, boolean design) {
+    private void startSession(SlashCommandInteractionEvent event) {
         if (event.getChannelType() != ChannelType.TEXT) {
             event.reply("請在一般文字頻道使用，bot 會在這裡開一個討論串。").setEphemeral(true).queue();
             return;
@@ -151,11 +149,16 @@ public class StormCommandListener extends ListenerAdapter {
         String name = str(event, "name");
         String board = str(event, "board");
         String focus = str(event, "focus");
-        // only Software Design continues from a locked version; /storming start always starts fresh for now
-        String source = design ? str(event, "source") : null;
-        Stage stage = design ? Stage.DESIGN : StormOpening.parseType(str(event, "type"));
+        // only Software Design continues from a locked version; the other types start from the board
+        String source = str(event, "source");
+        Stage stage = StormOpening.parseType(str(event, "type"));
         if (stage == null) {
             event.reply("請選這場的類型：Big Picture、Process Modelling 或 Software Design。").setEphemeral(true).queue();
+            return;
+        }
+        String sourceError = storm.sourceError(stage, source);
+        if (sourceError != null) {
+            event.reply(sourceError).setEphemeral(true).queue();
             return;
         }
         // template is free text with suggestions, so someone may type a board of another type
@@ -209,15 +212,17 @@ public class StormCommandListener extends ListenerAdapter {
 
         // a modal must be the first response, so these two open it right away
         if (b.is("grp") && ("modify".equals(b.arg(1)) || "reject".equals(b.arg(1)))) {
-            if (!s.isFacilitator(actor)) {
-                event.reply("分群由主持人決定。").setEphemeral(true).queue();
+            boolean modify = "modify".equals(b.arg(1));
+            // anyone who joined may tell the AI what to change; rejecting is the facilitator's call
+            if (modify ? !StormKit.takesPart(s, actor) : !s.isFacilitator(actor)) {
+                event.reply(modify ? "請先 /storming join 加入這一場。" : "分群由主持人決定；想改的話按［提出修改］。").setEphemeral(true).queue();
                 return;
             }
-            boolean modify = "modify".equals(b.arg(1));
-            TextInput reason = TextInput.create("reason", modify ? "怎麼修改？" : "為什麼拒絕？", TextInputStyle.PARAGRAPH)
-                    .setRequired(true).setMaxLength(500).build();
+            TextInput.Builder reason = TextInput.create("reason", modify ? "要怎麼改？" : "為什麼拒絕？", TextInputStyle.PARAGRAPH)
+                    .setRequired(true).setMaxLength(500);
+            if (modify) reason.setPlaceholder("例如：「面試結果已通知」應該放到錄取；名稱改成「面試安排」。");
             event.replyModal(Modal.create(StormIds.modal(s, "grp", b.arg(0), b.arg(1)),
-                    modify ? "修改這一群" : "拒絕這一群").addComponents(ActionRow.of(reason)).build()).queue();
+                    modify ? "給 AI 的修改建議" : "拒絕這一群").addComponents(ActionRow.of(reason.build())).build()).queue();
             return;
         }
 
@@ -239,6 +244,32 @@ public class StormCommandListener extends ListenerAdapter {
             if (!now.isBlank()) roles.setValue(StormKit.truncate(now, 300));
             event.replyModal(Modal.create(StormIds.modal(s, "fl", b.arg(0), "roles"), "參與角色")
                     .addComponents(ActionRow.of(roles.build())).build()).queue();
+            return;
+        }
+
+        // [提出修改] under the AI's people draft or the range card: what to tell the AI, then it redoes the draft
+        if (((b.is("pp") || b.is("bc")) && "edit".equals(b.arg(1))) || (b.is("sc") && "edit".equals(b.arg(0)))) {
+            if (!StormKit.takesPart(s, actor)) {
+                event.reply("請先 /storming join 加入這一場。").setEphemeral(true).queue();
+                return;
+            }
+            String example = b.is("pp") ? "例如：面試是面試官安排的，不是 HR；履歷是從 104 人力銀行進來的。"
+                    : b.is("bc") ? "例如：應徵和面試分開，面試由用人單位負責。"
+                    : "例如：起點改成「履歷已投遞」；背景調查也要談。";
+            TextInput what = TextInput.create("reason", "要怎麼改？", TextInputStyle.PARAGRAPH)
+                    .setPlaceholder(example).setRequired(true).setMaxLength(500).build();
+            event.replyModal(Modal.create(b.is("sc") ? StormIds.modal(s, "sc", "edit") : StormIds.modal(s, b.action(), b.arg(0), "edit"),
+                    "給 AI 的修改建議").addComponents(ActionRow.of(what)).build()).queue();
+            return;
+        }
+        if (b.is("sc") && "write".equals(b.arg(0))) {
+            if (!s.isFacilitator(actor)) {
+                event.reply("主軸由主持人寫。").setEphemeral(true).queue();
+                return;
+            }
+            TextInput focus = TextInput.create("reason", "一句話寫這次要拉近哪一段流程", TextInputStyle.SHORT)
+                    .setPlaceholder("例如：面試安排").setRequired(true).setMaxLength(200).build();
+            event.replyModal(Modal.create(StormIds.modal(s, "sc", "write"), "這場的主軸").addComponents(ActionRow.of(focus)).build()).queue();
             return;
         }
 
@@ -334,23 +365,31 @@ public class StormCommandListener extends ListenerAdapter {
             if (b.is("bf")) editMessage(message, "→ " + event.getUser().getName() + " 自己寫了主軸", false, null);
             else if (b.is("fl")) {
                 // the roles form posts a new draft below; this one is left as it is
-            } else editMessage(message, "→ " + event.getUser().getName() + "：" + ("modify".equals(b.arg(1)) ? "修改" : "拒絕"), true, null);
+            } else if (b.is("pp") || b.is("sc") || b.is("bc") || "modify".equals(b.arg(1))) {
+                // a new draft was posted below: this one's buttons go (it stays when the AI could not redo it)
+                if (r.startsWith("已")) editMessage(message, "→ " + event.getUser().getName()
+                        + ("write".equals(b.arg(0)) ? " 寫了主軸" : " 提出修改，新的版本在下面"), true, null);
+            } else if (r.startsWith("已")) editMessage(message, "→ " + event.getUser().getName() + "：拒絕", true, null);
             event.getHook().sendMessage(r).queue();
         });
     }
 
-    // ---------------- /storming start template suggestions ----------------
+    // ---------------- /storming start suggestions: template and source ----------------
 
     @Override
     public void onCommandAutoCompleteInteraction(CommandAutoCompleteInteractionEvent event) {
-        if (!"template".equals(event.getFocusedOption().getName())) return;
-        String full = event.getFullCommandName();
-        if (!full.equals("storming start") && !full.equals("storming design start")) return;
+        if (!event.getFullCommandName().equals("storming start")) return;
+        String focused = event.getFocusedOption().getName();
         OptionMapping type = event.getOption("type");
-        Stage stage = full.equals("storming design start") ? Stage.DESIGN : StormOpening.parseType(type == null ? null : type.getAsString());
+        Stage stage = StormOpening.parseType(type == null ? null : type.getAsString());
         List<Command.Choice> choices = new ArrayList<>();
-        for (StormTemplate t : StormTemplate.suggest(stage, event.getFocusedOption().getValue()))
-            if (choices.size() < 25) choices.add(new Command.Choice(StormOpening.choiceName(t, stage == null), t.id));
+        if ("template".equals(focused)) {
+            for (StormTemplate t : StormTemplate.suggest(stage, event.getFocusedOption().getValue()))
+                if (choices.size() < 25) choices.add(new Command.Choice(StormOpening.choiceName(t, stage == null), t.id));
+        } else if ("source".equals(focused) && (stage == null || stage == Stage.DESIGN)) {
+            for (String[] c : StormOpening.sourceChoices(event.getFocusedOption().getValue(), storm.processVersions()))
+                if (choices.size() < 25) choices.add(new Command.Choice(c[0], c[1]));
+        } else return;
         event.replyChoices(choices).queue();
     }
 

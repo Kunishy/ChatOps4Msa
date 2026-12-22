@@ -22,7 +22,7 @@ import java.util.*;
 import java.util.function.Function;
 
 /**
- * 排時間軸 (/storming timeline arrange, and on entering the step). The bot cuts the timeline into phases, orders
+ * 排時間軸 (/storming timeline arrange, and in 整理並排時間軸 once the cleanup questions are answered). The bot cuts the timeline into phases, orders
  * the events in each, and posts it; the facilitator merges or splits phases with the menus, people answer the
  * questions only they can, and nothing on the board moves until the facilitator presses [全部照這樣，套用到白板].
  */
@@ -77,8 +77,7 @@ public class TimelineStep {
         TimelineLayout.Result layout = TimelineLayout.compute(plan, snap.stickies(), snap.frames());
         Proposal p = kit.proposal(s, "TIMELINE", null, plan.eventIdsInOrder(), planJson, 0);
         p.messageId = "posted";
-        String text = (header == null ? "" : header + "\n\n") + TimelineLayout.proposalText(plan, snap.stickies(), layout, s.mode)
-                + "\n套用後可以用 /storming undo 還原。";
+        String text = (header == null ? "" : header + "\n\n") + TimelineLayout.proposalText(plan, snap.stickies(), layout, s.mode);
         List<ActionRow> rows = new ArrayList<>();
         int n = plan.phases().size();
         if (n > 1) {
@@ -250,7 +249,7 @@ public class TimelineStep {
                 + (layout.gone().isEmpty() ? "" : "\n有 " + layout.gone().size() + " 張提案裡的事件已經不在白板上")
                 + (failed.isEmpty() ? "" : "\n有 " + failed.size() + " 張移動失敗：" + String.join("、", failed))
                 + (labelsFailed == 0 ? "" : "\n有 " + labelsFailed + " 個段名或分隔線沒有放上去")
-                + "\n要還原可以用 /storming undo。";
+                + "\n可以 /storming undo 還原。";
         kit.msg.post(s, note);
         return note;
     }

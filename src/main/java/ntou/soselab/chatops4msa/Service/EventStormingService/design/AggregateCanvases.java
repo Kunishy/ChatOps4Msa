@@ -209,11 +209,10 @@ public final class AggregateCanvases {
         if (states.size() > 1) sb.append("\n　分支：").append(String.join("；", states.subList(1, states.size())));
         sb.append("\n**4 一定要守的規則**");
         if (c.rules.isEmpty()) sb.append("：（白板上看不出來）");
-        else sb.append("（參加的人都可以按「是／不是」；沒人回答就照我的判斷）");
         for (int i = 0; i < c.rules.size(); i++) {
             CanvasRule r = c.rules.get(i);
             sb.append("\n　").append(i + 1).append(". ");
-            if (r.ask) sb.append("❓ 待確認：").append(r.text).append(r.answer != null ? "" : "（白板上找不到依據；沒人回答就不放進規則）");
+            if (r.ask) sb.append("❓ 待確認：").append(r.text).append(r.answer != null ? "" : "（白板上沒有依據，沒人按就不放）");
             else sb.append(r.text).append(r.basis.isEmpty() ? "" : "\n　　依據：" + r.basis);
             if (r.answer != null) sb.append("（上一版已回答：").append("YES".equals(r.answer) ? "是" : "不是").append("）");
         }
@@ -243,7 +242,7 @@ public final class AggregateCanvases {
         return sb.toString();
     }
 
-    /** Rules two per row, then throughput, size, and draw / skip: at most 5 rows. */
+    /** Rules two per row, then throughput, size, and draw / skip / redraft: at most 5 rows. */
     public static List<ActionRow> rows(Session s, AggregateCanvas c) {
         List<ActionRow> rows = new ArrayList<>();
         List<Button> pair = new ArrayList<>();
@@ -261,7 +260,8 @@ public final class AggregateCanvases {
         rows.add(ActionRow.of(levels(s, c, "t", "流量", List.of("LOW", "MEDIUM", "HIGH"), c.throughput.levelNow())));
         rows.add(ActionRow.of(levels(s, c, "z", "大小", List.of("SMALL", "MEDIUM", "LARGE"), c.size.levelNow())));
         rows.add(ActionRow.of(Button.success(StormIds.button(s, "cv", c.id, "apply"), "全部照這樣，畫到白板"),
-                Button.secondary(StormIds.button(s, "cv", c.id, "skip"), "這個先不畫")));
+                Button.secondary(StormIds.button(s, "cv", c.id, "skip"), "這個先不畫"),
+                Button.secondary(StormIds.button(s, "agg", "canvas", c.groupId), "重新起草這個")));
         return rows;
     }
 

@@ -55,15 +55,16 @@ public class MiroClient {
     }
 
     /**
-     * A sticky inside a frame; x and y are its center relative to the frame's top-left corner. Returns the new id.
+     * A sticky inside a frame; x and y are its center relative to the frame's top-left corner. frameId null: a
+     * sticky on the board itself, x and y on the board. Returns the new id.
      */
     public String createStickyInFrame(String token, String boardId, String frameId, String content, String fillColor,
                                       double x, double y, double width) {
         JSONObject payload = new JSONObject()
                 .put("data", new JSONObject().put("content", content).put("shape", "square"))
                 .put("position", new JSONObject().put("x", x).put("y", y))
-                .put("geometry", new JSONObject().put("width", width))
-                .put("parent", new JSONObject().put("id", frameId));
+                .put("geometry", new JSONObject().put("width", width));
+        if (frameId != null) payload.put("parent", new JSONObject().put("id", frameId));
         if (fillColor != null && !fillColor.isBlank()) payload.put("style", new JSONObject().put("fillColor", fillColor));
         String body = send(token, HttpMethod.POST, BASE_URL + "/boards/" + boardId + "/sticky_notes", payload.toString());
         return new JSONObject(body).optString("id", null);

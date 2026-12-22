@@ -17,7 +17,7 @@ import ntou.soselab.chatops4msa.Service.MiroService.MiroClient;
 import java.util.*;
 
 /**
- * The bot's questions about single stickies, and their answers. 整理重複與雜訊 finds duplicates (code) and noise
+ * The bot's questions about single stickies, and their answers. 整理 (in 整理並排時間軸) finds duplicates (code) and noise
  * (LLM labels); the other steps add gap, order, question and external-system questions.
  *
  * <p>When a question is shown depends on Proposal.batch: a batch number above 0 is posted in the thread, at most
@@ -55,7 +55,7 @@ public class StickyQuestions {
         this.editor = editor;
     }
 
-    // ---------------- 整理重複與雜訊 ----------------
+    // ---------------- 整理 (the first half of 整理並排時間軸) ----------------
 
     public void cleanup(Session s) {
         if (!SpeechGate.allow(s, SpeechGate.Kind.NOISE_QUESTION)) return;
@@ -75,7 +75,7 @@ public class StickyQuestions {
         for (StormLlm.Label l : llm.classifyStickies(s, toClassify)) {
             Sticky st = byId.get(l.stickyId());
             if (st == null) continue;
-            // questions and external systems wait for their own steps (7 and 6)
+            // questions and external systems wait for their own steps (Hot Spot and 人員與外部系統)
             if (l.labels().contains("question")) kit.proposal(s, "LABEL_LATER", "question", List.of(st.id), l.evidence(), LATER_STEP);
             if (l.labels().contains("external_system")) kit.proposal(s, "LABEL_LATER", "external_system", List.of(st.id), l.evidence(), LATER_STEP);
             if (inMerge.contains(st.id)) continue;
@@ -92,6 +92,14 @@ public class StickyQuestions {
             return;
         }
         askAll(s, snap);
+    }
+
+    /**
+     * True while a cleanup question that was asked (in the thread or privately) has no answer; the ones only
+     * counted in the [展開] reminder do not hold anything up.
+     */
+    public static boolean cleanupOpen(Session s) {
+        return s.proposals.stream().anyMatch(p -> !p.resolved && isCleanup(p) && (p.batch > 0 || p.batch == PRIVATE_BATCH));
     }
 
     /** [展開]: the questions only counted in the reminder are asked one by one (privately when they can be). */
@@ -228,8 +236,7 @@ public class StickyQuestions {
     }
 
     private static String privateNotice(Session s, int[] sent) {
-        return "另外有 " + sent[0] + " 張便利貼的問題，我私訊問了寫的人（" + sent[1] + " 位），由他們自己決定怎麼處理。"
-                + (s.mode == Mode.NOVICE ? "\n為什麼：自己寫的便利貼本人最清楚意思，私下問也不會在大家面前被點名。" : "");
+        return "另外 " + sent[0] + " 張跟寫法有關的，我私訊問了作者（" + sent[1] + " 位），由他們自己決定。";
     }
 
     /** The question as said to the sticky's author. */
@@ -273,7 +280,7 @@ public class StickyQuestions {
             Map<String, Sticky> byId = StormKit.byId(snap);
             List<Proposal> items = s.proposals.stream()
                     .filter(p -> p.batch == nextBatch.getAsInt() && !p.resolved && p.messageId == null).toList();
-            StringBuilder sb = new StringBuilder("請大家看一下（第 " + nextBatch.getAsInt() + " 批）：");
+            StringBuilder sb = new StringBuilder("整理便利貼（第 " + nextBatch.getAsInt() + " 批）：");
             List<Button> buttons = new ArrayList<>();
             int n = 0;
             for (Proposal p : items) {
@@ -282,6 +289,9 @@ public class StickyQuestions {
                 buttons.addAll(threadButtons(s, p, mark));
                 p.messageId = "posted";
             }
+            // the reason for asking about duplicates is the same each time: said once per message
+            if (s.mode == Mode.NOVICE && items.stream().anyMatch(p -> "MERGE".equals(p.kind)))
+                sb.append("\n（同一件事寫成多張，時間軸會重複、投票會分散。）");
             kit.store.save(s);
             kit.msg.post(s, sb.toString(), buttons);
         }
@@ -295,13 +305,13 @@ public class StickyQuestions {
         counts.forEach((k, v) -> parts.add(v + " 張" + k));
         reminders.forEach(p -> p.messageId = "reminded");
         kit.store.save(s);
-        kit.msg.post(s, "另有" + String.join("、", parts) + "，要看的話按［展開］。",
+        kit.msg.post(s, "另有 " + String.join("、", parts) + "，要看按［展開］。",
                 List.of(Button.secondary(StormIds.button(s, "expand"), "展開")));
     }
 
     private static String questionText(Session s, Proposal p, Map<String, Sticky> byId) {
         if ("MERGE".equals(p.kind))
-            return p.text + (s.mode == Mode.NOVICE ? "\n　為什麼：同一件事寫成多張，時間軸會重複，投票也會分散。" : "");
+            return p.text;
         String t = stickyText(p, byId);
         String evidence = p.text == null || p.text.isBlank() ? "" : (s.mode == Mode.NOVICE ? "\n　為什麼：" : "\n　依據：") + p.text;
         return switch (p.label) {
@@ -315,7 +325,7 @@ public class StickyQuestions {
             case "too_coarse" -> t + " 指的是哪一個時間點？" + evidence;
             case "color_mismatch" -> t + " 看起來是事件，要改成橙色嗎？" + evidence;
             case "question" -> t + " 是一個問題，要改成 Hot Spot 嗎？";
-            case "external_system" -> t + " 是外部系統嗎？要改成淺黃色大張嗎？";
+            case "external_system" -> t + " 是外部系統嗎？要改成淺黃色嗎？";
             default -> t;
         };
     }

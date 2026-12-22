@@ -12,7 +12,7 @@ import java.util.*;
 
 /**
  * Builds the context of one LLM call from the store, never from chat history:
- * rules live in the prompt file; this adds the focus line, the mode, the human decisions about these
+ * rules live in the prompt file; this adds the focus line (with the confirmed range in Process Modelling), the mode, the human decisions about these
  * stickies (so the LLM does not re-raise them) and the stickies themselves as data.
  */
 @Component
@@ -20,7 +20,9 @@ public class StormContextBuilder {
 
     public Map<String, String> base(Session session) {
         Map<String, String> values = new LinkedHashMap<>();
-        values.put("focus", session.focus == null || session.focus.isBlank() ? "（未提供）" : session.focus);
+        // a confirmed Process Modelling range says where the process starts and ends, and what is left out
+        values.put("focus", session.scope != null && session.scope.confirmed() ? session.scope.line()
+                : session.focus == null || session.focus.isBlank() ? "（未提供）" : session.focus);
         values.put("mode", session.mode == Mode.NOVICE ? "新手" : "熟悉");
         return values;
     }

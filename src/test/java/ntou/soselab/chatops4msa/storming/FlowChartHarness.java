@@ -89,7 +89,7 @@ public class FlowChartHarness {
         }
 
         @Override
-        public String createConnector(String token, String boardId, String fromId, String toId, String fromSide, String toSide, String caption) {
+        public String createConnector(String token, String boardId, String fromId, String toId, String fromSide, String toSide, String caption, int captionAt) {
             if (!items.containsKey(fromId) || !items.containsKey(toId)) throw new MiroApiException(400);
             String id = "C" + next++;
             JSONObject c = new JSONObject().put("id", id)
@@ -215,24 +215,31 @@ public class FlowChartHarness {
         System.out.println("\n=== 2. without the LLM: paths from the columns alone ===");
         FlowChart base = FlowPaths.build(w, null, "面試").chart();
         System.out.println(FlowText.text(base));
-        valid(base, "baseline");
-        check(base.nodes.stream().filter(x -> "DECISION".equals(x.kind)).count() == 2, "baseline: two diamonds (3rd and 7th columns have branch words)");
+        valid(base, 11, "baseline");
+        check(base.nodes.stream().filter(x -> "DECISION".equals(x.kind)).count() == 2, "baseline: two diamonds (after 發送面試邀請 and before the end)");
+        check(base.nodes.stream().filter(x -> x.side).map(x -> x.id).toList().equals(List.of("e4", "e5", "e11")),
+                "baseline: 改期, 未出席 and 未錄取 leave the main line: " + base.nodes.stream().filter(x -> x.side).map(x -> x.eventText).toList());
         check(base.nodes.stream().filter(x -> "FORK".equals(x.kind)).count() == 1, "baseline: one fork (背景調查 and 推薦人 at the same time)");
 
         System.out.println("\n=== 3. an LLM answer with mistakes is fixed by the checks ===");
         JSONObject bad = new JSONObject("""
-                {"columns":[{"column":3,"kind":"parallel"},{"column":6,"kind":"loop"},{"column":9,"kind":"choice"},
-                {"column":7,"kind":"choice","question":"錄取嗎？"}],
-                "events":[{"id":"e4","then":"e4"},{"id":"e5","then":"x9"},{"id":"e3","then":"end"},{"id":"e7","then":"end"},
-                {"id":"e99","then":"end"},{"id":"e10","guard":"錄取"},{"id":"e11","then":"e1"}],
-                "unsure":[{"about":"e7","question":"?","options":["end","next"]},{"about":"e42"}]}""");
+                {"not_events":["e2","e99"],
+                "groups":[{"events":["e3","e4"],"kind":"same"},{"events":["e8","e9"],"kind":"same"},{"events":["e1","e42"],"kind":"same"}],
+                "branches":[{"after":"e6","question":"?","go_on":"順利","ways":[{"when":"改期","steps":["e4"],"then":"e4"}]},
+                {"after":"e2","question":"有來嗎？","go_on":"有","ways":[{"when":"改期","steps":["e5"],"then":"x9"},{"when":"空的","steps":["e77"],"then":"end"}]},
+                {"after":"e10","question":"錄取嗎？","go_on":"錄取","ways":[{"when":"錄取","steps":["e10"],"then":"next"},{"when":"未錄取","steps":["e11"],"then":"e1"}]}],
+                "unsure":[{"about":"e7","question":"?","options":["end","next"]},{"about":"e42"},{"about":"e5","question":"沒來怎麼辦？","options":["e2","e99","end"]}]}""");
         FlowPaths.Built fixed = FlowPaths.build(w, bad, "面試");
         fixed.fixes().forEach(x -> System.out.println("   fix: " + x));
-        valid(fixed.chart(), "wrong answer");
-        check(fixed.chart().nodes.stream().anyMatch(x -> x.id.equals("d3")) && fixed.chart().nodes.stream().anyMatch(x -> x.id.equals("f6"))
-                && fixed.chart().nodes.stream().anyMatch(x -> x.id.equals("d7")), "wrong answer: column kinds fixed (3 choice, 6 parallel, 7 choice)");
-        check(outOf(fixed.chart(), "e7").equals("f6") && outOf(fixed.chart(), "e11").equals("e1"), "wrong answer: the only way on is kept, a loop back is kept");
-        System.out.println(FlowText.text(fixed.chart()));
+        FlowChart f = fixed.chart();
+        valid(f, 11, "wrong answer");
+        check(f.nodes.stream().filter(x -> x.side).map(x -> x.id).toList().equals(List.of("e4", "e5", "e11")), "wrong answer: no event is lost, merged by mistake or taken off the main line");
+        check(f.edges.stream().anyMatch(x -> x.from.equals("d_e2") && x.to.equals("e4")), "wrong answer: a way cannot leave after a later step");
+        check(outOf(f, "e11").equals("e1") && f.edges.stream().anyMatch(x -> x.to.equals("e10") && "錄取".equals(x.guard)),
+                "wrong answer: a loop back is kept, the way the main line goes is not a way off it");
+        check(f.questions.stream().anyMatch(q -> q.about.equals("e5") && q.text.equals("沒來怎麼辦？") && !q.options.contains("e99")),
+                "wrong answer: the doubt about a way is asked, with real options only");
+        System.out.println(FlowText.text(f));
 
         System.out.println("\n=== 4. entering 流程圖: the bot drafts it (real LLM) ===");
         client.calls.clear();   // the range card at the start made one already
@@ -248,14 +255,12 @@ public class FlowChartHarness {
         FlowChart c1 = s.flows.get(s.flows.size() - 1);
         check(c1.byLlm, "the draft uses the LLM's answer");
         check(c1.questions.stream().anyMatch(q -> q.about.equals("e4") || q.about.equals("e5")), "people are asked where a branch (改期 / 未出席) leads");
-        FlowChart c1f0 = c1;
-        Map<String, Integer> colOfNode = new HashMap<>();
-        c1.nodes.forEach(x -> colOfNode.put(x.id, x.column));
-        check(c1.edges.stream().filter(e -> colOfNode.get(e.to) < colOfNode.get(e.from)).allMatch(e -> e.from.matches("e\\d+")
-                && ntou.soselab.chatops4msa.Service.EventStormingService.llm.PhaseChecks.branch(eventTextOf(c1f0, e.from))),
-                "the columns keep their order (only a branch event goes back)");
-        valid(c1, "LLM draft");
-        System.out.println("paths fixed after the LLM: " + FlowPaths.check(w, new JSONObject(call[2])));
+        Map<String, FlowNode> nodeOf = new HashMap<>();
+        c1.nodes.forEach(x -> nodeOf.put(x.id, x));
+        check(c1.edges.stream().filter(e -> nodeOf.get(e.to).column < nodeOf.get(e.from).column).allMatch(e -> nodeOf.get(e.from).side),
+                "the columns keep their order (only a way off the main line goes back)");
+        valid(c1, 11, "LLM draft");
+        System.out.println("paths fixed after the LLM: " + FlowPaths.check(w, new JSONObject(call[2]), false));
         List<ActionRow> rows = msg.rows.get(msg.rows.size() - 1);
         check(rows.size() <= 5 && rows.stream().allMatch(r -> r.getComponents().size() <= 5), "at most 5 rows of at most 5 buttons");
         check(rows.stream().flatMap(r -> r.getComponents().stream()).allMatch(x -> ((Button) x).getId().length() <= 100), "button ids ≤ 100 chars");
@@ -272,7 +277,7 @@ public class FlowChartHarness {
             c1 = s.flows.get(s.flows.size() - 1);
             String now = outOf(c1, c1.questions.get(0).about);
             check(now.equals(c1.questions.get(0).options.get(k)) && (k == 0 || !now.equals(before)), "the answer moves the path");
-            valid(c1, "after the answer");
+            valid(c1, 11, "after the answer");
             System.out.println("again → " + storm.onButton(s, "p1", "小明", Bench.press(s, "fl", c1.id, "q", "0", "0")).ephemeral());
         } else System.out.println("(no questions this time)");
         System.out.println("小明 presses draw → " + storm.onButton(s, "p1", "小明", Bench.press(s, "fl", c1.id, "apply")).ephemeral());
@@ -333,7 +338,7 @@ public class FlowChartHarness {
         List<JSONObject> inFrame = miro.in(flowFrame);
         check(inFrame.size() == l1.boxes().size(), "the first drawing's " + l1.boxes().size() + " shapes are back (" + inFrame.size() + ")");
         List<JSONObject> cons = miro.flowConnectors();
-        check(cons.size() == c1.edges.size(), "its " + c1.edges.size() + " arrows are back (" + cons.size() + ")");
+        check(cons.size() == l1.arrows().size(), "its " + l1.arrows().size() + " arrows are back (" + cons.size() + ")");
         Set<String> present = new HashSet<>();
         inFrame.forEach(o -> present.add(o.getString("id")));
         check(cons.stream().allMatch(x -> present.contains(x.getJSONObject("startItem").getString("id"))
@@ -367,10 +372,6 @@ public class FlowChartHarness {
         }
     }
 
-    static String eventTextOf(FlowChart c, String id) {
-        return c.nodes.stream().filter(x -> x.id.equals(id)).findFirst().map(x -> x.eventText).orElse("");
-    }
-
     static String outOf(FlowChart c, String id) {
         return c.edges.stream().filter(e -> e.from.equals(id)).findFirst().map(e -> e.to).orElse(null);
     }
@@ -380,7 +381,7 @@ public class FlowChartHarness {
     }
 
     /** What every diagram must be: one start, every action on a path from it that ends, well-formed diamonds and bars. */
-    static void valid(FlowChart c, String what) {
+    static void valid(FlowChart c, int events, String what) {
         Map<String, FlowNode> byId = new HashMap<>();
         c.nodes.forEach(x -> byId.put(x.id, x));
         Map<String, List<String>> outs = new HashMap<>(), ins = new HashMap<>();
@@ -390,13 +391,15 @@ public class FlowChartHarness {
         }
         check(c.edges.stream().allMatch(e -> byId.containsKey(e.from) && byId.containsKey(e.to) && !e.from.equals(e.to)), what + ": edges join known nodes");
         long actions = c.nodes.stream().filter(x -> "ACTION".equals(x.kind)).count();
-        check(actions == 11, what + ": all 11 events are actions (" + actions + ")");
+        check(actions == events, what + ": " + events + " events are actions (" + actions + ")");
         Set<String> fromStart = reach(outs, "start"), toEnd = reach(ins, "end");
         check(c.nodes.stream().allMatch(x -> fromStart.contains(x.id)), what + ": everything reachable from the start");
         check(c.nodes.stream().allMatch(x -> toEnd.contains(x.id)), what + ": every path can end");
         check(c.nodes.stream().filter(x -> "ACTION".equals(x.kind)).allMatch(x -> outs.getOrDefault(x.id, List.of()).size() == 1), what + ": one way out of each action");
         check(c.nodes.stream().filter(x -> "DECISION".equals(x.kind)).allMatch(x -> outs.getOrDefault(x.id, List.of()).size() >= 2
                 && c.edges.stream().filter(e -> e.from.equals(x.id)).allMatch(e -> e.guard != null && !e.guard.isBlank())), what + ": diamonds have ≥2 ways out, each with a condition");
+        check(c.nodes.stream().filter(x -> "DECISION".equals(x.kind)).allMatch(x -> c.edges.stream().filter(e -> e.from.equals(x.id)).map(e -> e.guard).distinct().count()
+                == outs.get(x.id).size()), what + ": no two ways out with the same condition");
         check(c.nodes.stream().filter(x -> "FORK".equals(x.kind)).allMatch(x -> outs.getOrDefault(x.id, List.of()).size() >= 2)
                 && c.nodes.stream().filter(x -> "JOIN".equals(x.kind)).allMatch(x -> ins.getOrDefault(x.id, List.of()).size() >= 2), what + ": bars split and join");
         check(c.questions.size() <= FlowPaths.MAX_QUESTIONS && c.questions.stream().allMatch(q -> q.options.size() >= 2
@@ -419,10 +422,18 @@ public class FlowChartHarness {
     static void drawn(Miro miro, FlowChart c, FlowDrawing.Layout l, String what) {
         List<JSONObject> in = miro.in(c.frameId);
         check(in.size() == l.boxes().size() && c.itemIds.size() == in.size(), what + ": " + l.boxes().size() + " shapes and texts drawn (" + in.size() + ")");
-        check(miro.flowConnectors().size() == c.edges.size() && c.connectorIds.size() == c.edges.size(), what + ": an arrow per edge (" + c.edges.size() + ")");
+        check(miro.flowConnectors().size() == l.arrows().size() && c.connectorIds.size() == l.arrows().size(), what + ": " + l.arrows().size() + " arrows drawn");
+        laidOut(c, l, what);
         JSONObject f = miro.items.get(c.frameId);
         double fw = f.getJSONObject("geometry").getDouble("width"), fh = f.getJSONObject("geometry").getDouble("height");
         check(Math.abs(fw - l.width()) < 1 && Math.abs(fh - l.height()) < 1, what + ": frame sized to the layout " + Math.round(l.width()) + "×" + Math.round(l.height()));
+    }
+
+    /** The positions alone: every edge has its arrow, shapes in the frame, none on another, each in one lane. */
+    static void laidOut(FlowChart c, FlowDrawing.Layout l, String what) {
+        // an arrow to another part or back to an earlier step ends in a grey box that says where it goes
+        check(c.edges.stream().allMatch(e -> l.arrows().stream().anyMatch(a -> a.from().equals(e.from)
+                && List.of(e.to, "to:" + e.from, "end:" + e.from).contains(a.to()) && Objects.equals(a.caption(), e.guard))), what + ": an arrow for every edge");
         boolean inside = true, apart = true;
         List<FlowDrawing.Box> solid = l.boxes().stream().filter(b -> b.kind().equals("node") || b.kind().equals("note")).toList();
         for (FlowDrawing.Box b : l.boxes()) {

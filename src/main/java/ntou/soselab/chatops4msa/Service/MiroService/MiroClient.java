@@ -286,16 +286,19 @@ public class MiroClient {
 
     /**
      * An arrow from one item to another, drawn with right angles; fromSide and toSide are where it leaves and
-     * enters (auto, top, right, bottom, left). caption may be null. Returns the new id.
+     * enters (auto, top, right, bottom, left). caption may be null; captionAt is where on the arrow it goes, in
+     * percent of its length. Returns the new id.
      */
-    public String createConnector(String token, String boardId, String fromId, String toId, String fromSide, String toSide, String caption) {
+    public String createConnector(String token, String boardId, String fromId, String toId, String fromSide, String toSide, String caption,
+                                  int captionAt) {
         JSONObject payload = new JSONObject()
                 .put("startItem", new JSONObject().put("id", fromId).put("snapTo", fromSide))
                 .put("endItem", new JSONObject().put("id", toId).put("snapTo", toSide))
                 .put("shape", "elbowed")
-                .put("style", new JSONObject().put("endStrokeCap", "stealth").put("strokeColor", "#424242").put("strokeWidth", "2"));
+                .put("style", new JSONObject().put("endStrokeCap", "stealth").put("strokeColor", "#424242").put("strokeWidth", "2")
+                        .put("fontSize", "18").put("textOrientation", "horizontal"));
         if (caption != null && !caption.isBlank())
-            payload.put("captions", new JSONArray().put(new JSONObject().put("content", caption)));
+            payload.put("captions", new JSONArray().put(new JSONObject().put("content", caption).put("position", captionAt + "%")));
         String body = send(token, HttpMethod.POST, BASE_URL + "/boards/" + boardId + "/connectors", payload.toString());
         return new JSONObject(body).optString("id", null);
     }
@@ -318,9 +321,14 @@ public class MiroClient {
         String from = remap.getOrDefault(start.optString("id"), start.optString("id"));
         String to = remap.getOrDefault(end.optString("id"), end.optString("id"));
         String caption = null;
+        int captionAt = 50;
         JSONArray captions = snapshot.optJSONArray("captions");
-        if (captions != null && !captions.isEmpty()) caption = captions.getJSONObject(0).optString("content", null);
-        return createConnector(token, boardId, from, to, start.optString("snapTo", "auto"), end.optString("snapTo", "auto"), caption);
+        if (captions != null && !captions.isEmpty()) {
+            caption = captions.getJSONObject(0).optString("content", null);
+            String at = captions.getJSONObject(0).optString("position").replaceAll("[.%].*", "");
+            if (at.matches("\\d{1,3}")) captionAt = Integer.parseInt(at);
+        }
+        return createConnector(token, boardId, from, to, start.optString("snapTo", "auto"), end.optString("snapTo", "auto"), caption, captionAt);
     }
 
     /**

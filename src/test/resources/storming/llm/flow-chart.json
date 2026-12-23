@@ -22,76 +22,97 @@
  },
  {
   "answer": {
-   "unsure": [{
-    "question": "面試改期後是重新安排面試，還是直接取消？",
-    "about": "e4",
-    "options": [
-     "e1",
-     "end"
-    ]
-   }],
-   "columns": [
-    {
-     "question": "候選人狀態為何？",
-     "kind": "choice",
-     "column": 3
-    },
-    {
-     "kind": "parallel",
-     "column": 6
-    },
-    {
-     "question": "錄取結果是？",
-     "kind": "choice",
-     "column": 7
-    }
-   ],
-   "events": [
-    {
-     "guard": "確認出席",
-     "id": "e3",
-     "then": "next"
-    },
-    {
-     "guard": "改期",
-     "id": "e4",
-     "then": "e1"
-    },
-    {
-     "guard": "未出席",
-     "id": "e5",
-     "then": "end"
-    },
-    {
-     "id": "e8",
-     "then": "next"
-    },
-    {
-     "id": "e9",
-     "then": "next"
-    },
-    {
-     "guard": "錄取",
-     "id": "e10",
-     "then": "next"
-    },
-    {
-     "guard": "未錄取",
-     "id": "e11",
-     "then": "end"
-    }
-   ]
-  },
-  "about": "[角色] 你是 Process Modelling 階段的流程圖助手。白板上已經有一面事件牆：事件（橙色）依時間由左到右排成一欄一欄，這個順序是大家在 Big \u2026",
-  "id": "43528a85352ce3f5"
- },
- {
-  "answer": {
    "summary": "本次討論聚焦於招募流程中的面試階段。討論中未出現具體決定或名詞定義。",
    "termCandidates": [],
    "decisionCandidates": []
   },
   "about": "[角色] 你是會議紀錄助手。請把這場 EventStorming 討論串整理成摘要，並列出「可能是決定」與「可能是名詞定義」的句子，讓人確認後才記下。 [規則]\u2026",
   "id": "d6d8108ab37ae1e9"
+ },
+ {
+  "answer": {
+   "unsure": [],
+   "range": {
+    "last": "e11",
+    "first": "e1"
+   },
+   "groups": [
+    {
+     "kind": "branch",
+     "why": "候選人確認出席、申請改期或未出席三種不同狀況",
+     "events": [
+      "e3",
+      "e4",
+      "e5"
+     ]
+    },
+    {
+     "kind": "parallel",
+     "why": "背景調查開始與推薦人聯絡兩件不同事",
+     "events": [
+      "e8",
+      "e9"
+     ]
+    },
+    {
+     "kind": "branch",
+     "why": "錄取決定與未錄取通知是結果的兩種可能",
+     "events": [
+      "e10",
+      "e11"
+     ]
+    }
+   ],
+   "branches": [
+    {
+     "ways": [
+      {
+       "then": "e6",
+       "when": "確認出席",
+       "steps": ["e3"]
+      },
+      {
+       "then": "e2",
+       "when": "申請改期",
+       "steps": ["e4"]
+      },
+      {
+       "then": "end",
+       "when": "未出席",
+       "steps": ["e5"]
+      }
+     ],
+     "question": "候選人是否確認出席？",
+     "cause": "候選人回應面試安排時出狀況",
+     "go_on": "確認出席",
+     "after": "e2"
+    },
+    {
+     "ways": [
+      {
+       "then": "end",
+       "when": "錄取",
+       "steps": [
+        "e10",
+        "e8",
+        "e9"
+       ]
+      },
+      {
+       "then": "end",
+       "when": "未錄取",
+       "steps": ["e11"]
+      }
+     ],
+     "question": "候選人是否錄取？",
+     "cause": "用人主管做出錄取決定",
+     "go_on": "錄取",
+     "after": "e7"
+    }
+   ],
+   "not_events": []
+  },
+  "about": "[角色] 你是 Process Modelling 階段的流程圖助手。白板上有一面事件牆：事件（橙色）依時間由左到右排成一欄一欄，這個順序是大家排的，不能改。程\u2026",
+  "id": "1b7fdfcba2294126"
  }
 ]

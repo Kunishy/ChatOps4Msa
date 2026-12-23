@@ -35,7 +35,7 @@ final class FlowRolesLlm {
         values.put("assign", assign);
         values.put("note", "");
         values.put("rule", unwrittenOnly
-                ? "角色只能用 <names> 裡的名稱（白板上貼的人員），一字不差。<assign> 只有白板上還沒寫誰的步驟：每一步看 command 是誰下的指令、event 是誰讓它發生的，分給最可能的人；不用每個角色都分到。"
+                ? "角色只能用 <names> 裡的名稱（白板上貼的人員），一字不差。<assign> 只有白板上還沒寫誰的步驟：每一步看 command 是誰下的指令、event 是誰讓它發生的，分給最可能的人；每一步都要分，真的看不出來才跟前一步同一個人。不用每個角色都分到，沒有他的事就不要寫他。"
                 : named ? "角色只能用 <names> 裡的名稱，一字不差。" : "角色要剛好 " + roles + " 個。");
         JSONObject fallback = null;   // usable but not quite what was asked: kept in case the second try is worse
         int fallbackScore = Integer.MIN_VALUE;

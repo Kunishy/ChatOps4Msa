@@ -201,8 +201,9 @@ public class MiroEditor {
     }
 
     /** An arrow between two items; undo deletes it. */
-    public String createConnector(String token, String boardId, String fromId, String toId, String fromSide, String toSide, String caption) {
-        String id = miro.createConnector(token, boardId, fromId, toId, fromSide, toSide, caption);
+    public String createConnector(String token, String boardId, String fromId, String toId, String fromSide, String toSide, String caption,
+                                  int captionAt) {
+        String id = miro.createConnector(token, boardId, fromId, toId, fromSide, toSide, caption, captionAt);
         if (id != null) record("DELETE_CONNECTOR", id, null, null, null, null);
         return id;
     }

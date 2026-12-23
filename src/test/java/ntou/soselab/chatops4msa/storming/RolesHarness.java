@@ -178,7 +178,7 @@ public class RolesHarness {
         check(FlowRoles.checkRoles(w, roles("人資", half1, "面試官", half2), 3).startsWith("2 roles for " + assign.size()), "call-log summary");
 
         System.out.println("=== A3. the diagram with roles ===");
-        FlowChart withRoles = FlowPaths.build(w, null, "面試", good).chart();
+        FlowChart withRoles = FlowPaths.build(w, null, false, "面試", good).chart();
         check(assign.stream().allMatch(x -> laneOf(withRoles, x).equals(good.roleOf().get(x))), "every assigned step is in its role's lane");
         check(keep.stream().allMatch(x -> laneOf(withRoles, x).equals(laneOf(plain, x))), "system and external steps keep their lanes");
         String text = FlowText.text(withRoles);
@@ -256,7 +256,7 @@ public class RolesHarness {
         check(amb == null, "「主管」 could be either of two given roles: not guessed");
         check(FlowRoles.checkRoles(w, roles("人資", half1, "面試官", half2), 3, given).startsWith("2 roles for "), "call-log summary with names");
 
-        FlowChart named = FlowPaths.build(w, null, "面試", exact).chart();
+        FlowChart named = FlowPaths.build(w, null, false, "面試", exact).chart();
         named.roles = 3;
         named.roleNames = given;
         check(FlowText.text(named).contains("主持人寫了參與的角色：人資、面試官、候選人") && !FlowText.text(named).contains("主持人說這個流程有"),
@@ -323,7 +323,7 @@ public class RolesHarness {
             FlowRoles.Roles r = FlowRoles.roles(w, out, ask);
             check(r != null, "usable roles for " + n);
             if (r == null) continue;
-            FlowChart c = FlowPaths.build(w, null, "面試", r).chart();
+            FlowChart c = FlowPaths.build(w, null, false, "面試", r).chart();
             for (String id : assign) {
                 int i = Integer.parseInt(id.substring(1)) - 1;
                 System.out.println("    " + id + " 〔" + r.roleOf().get(id) + "〕 " + w.steps().get(i).event().text.replace("\n", " "));

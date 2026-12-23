@@ -1031,80 +1031,91 @@
  },
  {
   "answer": {
-   "unsure": [{
-    "question": "面試改期後是重新寄通知，還是直接安排？",
-    "about": "e4",
-    "options": [
-     "e2",
-     "next"
-    ]
-   }],
-   "columns": [
+   "unsure": [],
+   "range": {
+    "last": "e11",
+    "first": "e1"
+   },
+   "groups": [
     {
-     "question": "候選人是否出席？",
-     "kind": "choice",
-     "column": 3
+     "kind": "branch",
+     "why": "候選人確認出席、申請改期或未出席三種不同狀況",
+     "events": [
+      "e3",
+      "e4",
+      "e5"
+     ]
     },
     {
      "kind": "parallel",
-     "column": 6
+     "why": "背景調查開始與推薦人聯絡同時進行",
+     "events": [
+      "e8",
+      "e9"
+     ]
     },
     {
-     "question": "是否錄取？",
-     "kind": "choice",
-     "column": 7
+     "kind": "branch",
+     "why": "錄取決定與未錄取通知是結果的兩種可能",
+     "events": [
+      "e10",
+      "e11"
+     ]
     }
    ],
-   "events": [
+   "branches": [
     {
-     "guard": "確認出席",
-     "id": "e3",
-     "then": "next"
+     "ways": [
+      {
+       "then": "e2",
+       "when": "申請改期",
+       "steps": ["e4"]
+      },
+      {
+       "then": "end",
+       "when": "未出席",
+       "steps": ["e5"]
+      }
+     ],
+     "question": "候選人是否確認出席？",
+     "cause": "候選人回應面試通知時出現狀況",
+     "go_on": "確認出席",
+     "after": "e2"
     },
     {
-     "guard": "改期",
-     "id": "e4",
-     "then": "e2"
-    },
-    {
-     "guard": "未出席",
-     "id": "e5",
-     "then": "end"
-    },
-    {
-     "id": "e8",
-     "then": "next"
-    },
-    {
-     "id": "e9",
-     "then": "next"
-    },
-    {
-     "guard": "錄取",
-     "id": "e10",
-     "then": "next"
-    },
-    {
-     "guard": "未錄取",
-     "id": "e11",
-     "then": "end"
+     "ways": [{
+      "then": "end",
+      "when": "未錄取",
+      "steps": ["e11"]
+     }],
+     "question": "候選人是否錄取？",
+     "cause": "用人主管做出錄取決定時",
+     "go_on": "錄取",
+     "after": "e10"
     }
-   ]
+   ],
+   "not_events": []
   },
-  "about": "[角色] 你是 Process Modelling 階段的流程圖助手。白板上已經有一面事件牆：事件（橙色）依時間由左到右排成一欄一欄，這個順序是大家在 Big \u2026",
-  "id": "bcc2f4ac64249bcd"
+  "about": "[角色] 你是 Process Modelling 階段的流程圖助手。白板上有一面事件牆：事件（橙色）依時間由左到右排成一欄一欄，這個順序是大家排的，不能改。程\u2026",
+  "id": "6317808bc9e82f80"
  },
  {
-  "answer": {"roles": [{
-   "name": "HR",
-   "why": "安排面試並處理面試後續調查聯絡",
-   "steps": [
-    "e7",
-    "e8",
-    "e9"
-   ]
-  }]},
+  "answer": {"roles": [
+   {
+    "name": "面試官",
+    "why": "完成面試並送出評分",
+    "steps": ["e7"]
+   },
+   {
+    "name": "HR",
+    "why": "開始背景調查並聯絡推薦人",
+    "steps": [
+     "e8",
+     "e9"
+    ]
+   }
+  ]},
   "about": "[角色] 你是 Process Modelling 階段的流程圖助手。你要把流程裡由人做的每個步驟分給一個角色。畫流程圖時，一個角色是一條橫條（泳道）。你寫的只\u2026",
-  "id": "0b13c1acafe76950"
+  "id": "619aa9bdfe9ec542"
  }
 ]

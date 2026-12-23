@@ -24,12 +24,8 @@ public final class FlowRoles {
      */
     static List<String> assignable(FlowWall.Wall w) {
         List<String> ids = new ArrayList<>();
-        int n = 0;
-        for (FlowWall.Step st : w.steps()) {
-            n++;
-            String kind = FlowWall.laneKind(st);
-            if ("ACTOR".equals(kind) || "NONE".equals(kind)) ids.add("e" + n);
-        }
+        for (FlowWall.Step st : w.steps())
+            if (List.of("ACTOR", "NONE").contains(FlowWall.laneKind(st))) ids.add(st.id());
         return ids;
     }
 
@@ -100,13 +96,10 @@ public final class FlowRoles {
      */
     public static List<String> boardRoles(List<Sticky> board, FlowWall.Wall w) {
         if (w.steps().stream().noneMatch(st -> "NONE".equals(FlowWall.laneKind(st)))) return null;
-        String frame = w.steps().isEmpty() ? null : w.steps().get(0).event().parentFrameId;
-        List<Sticky> people = board.stream().filter(x -> x.type == StickyType.ACTOR && Objects.equals(x.parentFrameId, frame)).toList();
-        if (people.isEmpty()) people = board.stream().filter(x -> x.type == StickyType.ACTOR).toList();
+        List<Sticky> people = w.people().isEmpty() ? FlowWall.people(board) : w.people();
         Map<String, Integer> count = new LinkedHashMap<>();
         for (Sticky p : people) {
             String name = Texts.oneLine(p.text);
-            if (name.isEmpty() || name.length() > 12) continue;
             String same = count.keySet().stream().filter(x -> sameName(x, name)).findFirst().orElse(name);
             count.merge(same, 1, Integer::sum);
         }
@@ -119,12 +112,10 @@ public final class FlowRoles {
     /** Steps whose person is written on the board and is one of the roles: step id → that role. */
     static Map<String, String> written(FlowWall.Wall w, List<String> given) {
         Map<String, String> out = new LinkedHashMap<>();
-        int n = 0;
         for (FlowWall.Step st : w.steps()) {
-            n++;
             if (!"ACTOR".equals(FlowWall.laneKind(st))) continue;
             String role = givenRole(given, Texts.oneLine(st.actor().text));
-            if (role != null) out.put("e" + n, role);
+            if (role != null) out.put(st.id(), role);
         }
         return out;
     }
@@ -137,6 +128,27 @@ public final class FlowRoles {
     static List<String> unwritten(FlowWall.Wall w, List<String> given) {
         Map<String, String> board = written(w, given);
         return assignable(w).stream().filter(id -> !board.containsKey(id)).toList();
+    }
+
+    /**
+     * Steps nobody wrote a person for whose words say who it is: the event starts with the person (「面試官填完 Excel」),
+     * or someone started what is now finished (「背景調查已啟動」, 「背景調查已完成」).
+     */
+    private static Map<String, String> saidByWords(FlowWall.Wall w, Map<String, String> board, List<String> given) {
+        Map<String, String> whoStarted = new HashMap<>(), out = new HashMap<>();
+        for (FlowWall.Step st : w.steps()) if (board.containsKey(st.id())) whoStarted.putIfAbsent(about(st), board.get(st.id()));
+        for (FlowWall.Step st : w.steps()) {
+            if (board.containsKey(st.id())) continue;
+            String text = Texts.oneLine(st.event().text).replace(" ", "");
+            Optional<String> named = given.stream().filter(x -> text.startsWith(x.replace(" ", "")) && !text.startsWith(x.replace(" ", "") + "系統")).findFirst();
+            String role = named.orElse(whoStarted.get(about(st)));
+            if (role != null) out.put(st.id(), role);
+        }
+        return out;
+    }
+
+    private static String about(FlowWall.Step st) {
+        return Texts.oneLine(st.event().text).replaceAll("已?(啟動|開始|完成|結束)了?$", "");
     }
 
     /**
@@ -171,9 +183,10 @@ public final class FlowRoles {
         Map<String, String> roleOf = new LinkedHashMap<>();
         List<String> assignable = assignable(w);
         String first = assignable.stream().map(id -> board.getOrDefault(id, drafted.get(id))).filter(Objects::nonNull).findFirst().orElseThrow();
+        Map<String, String> clear = saidByWords(w, board, given);
         String last = null;
         for (String id : assignable) {
-            String role = board.containsKey(id) ? board.get(id) : drafted.get(id);
+            String role = board.containsKey(id) ? board.get(id) : clear.getOrDefault(id, drafted.get(id));
             if (role == null) {
                 role = last != null ? last : first;
                 fixes.add(id + ": left out, put with " + role);

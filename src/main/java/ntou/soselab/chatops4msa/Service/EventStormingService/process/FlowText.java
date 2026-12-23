@@ -85,21 +85,37 @@ public final class FlowText {
 
     private static final String NUMBERS = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳";
 
-    static Map<String, String> numbers(FlowChart c, Ranks r) {
+    /** Steps numbered as {@link #text} tells them: the main line, and at each diamond the ways that leave it. */
+    private static Map<String, String> numbers(FlowChart c, List<FlowNode> main) {
         Map<String, String> out = new HashMap<>();
-        int n = 0;
-        for (FlowNode x : reading(c, r))
-            if ("ACTION".equals(x.kind)) {
-                n++;
-                out.put(x.id, n <= NUMBERS.length() ? String.valueOf(NUMBERS.charAt(n - 1)) : "(" + n + ")");
-            }
+        for (FlowNode x : main) {
+            if ("ACTION".equals(x.kind)) out.put(x.id, number(out.size()));
+            for (List<FlowNode> way : ways(c, x)) for (FlowNode step : way) out.put(step.id, number(out.size()));
+        }
+        return out;
+    }
+
+    private static String number(int before) {
+        return before < NUMBERS.length() ? String.valueOf(NUMBERS.charAt(before)) : "(" + (before + 1) + ")";
+    }
+
+    /** The steps of each way that leaves the main line at this diamond. */
+    private static List<List<FlowNode>> ways(FlowChart c, FlowNode diamond) {
+        List<List<FlowNode>> out = new ArrayList<>();
+        if (!"DECISION".equals(diamond.kind)) return out;
+        for (FlowEdge e : FlowPaths.out(c, diamond.id)) {
+            List<FlowNode> way = new ArrayList<>();
+            for (FlowNode x = FlowPaths.node(c, e.to); x.side; x = FlowPaths.node(c, FlowPaths.out(c, x.id).get(0).to)) way.add(x);
+            if (!way.isEmpty()) out.add(way);
+        }
         return out;
     }
 
     /** The draft as people read it in Discord. */
     public static String text(FlowChart c) {
         Ranks r = ranks(c);
-        Map<String, String> num = numbers(c, r);
+        List<FlowNode> main = reading(c, r).stream().filter(x -> !x.side).toList();
+        Map<String, String> num = numbers(c, main);
         Map<String, String> laneName = new HashMap<>();
         c.lanes.forEach(l -> laneName.put(l.id, l.name));
         StringBuilder sb = new StringBuilder("**流程圖草稿：" + c.name + "**（UML 活動圖）\n");
@@ -117,31 +133,33 @@ public final class FlowText {
         else if (c.lanes.stream().anyMatch(l -> FlowWall.NO_LANE.equals(l.name)))
             sb.append("（有步驟還沒寫是誰做的，放在「").append(FlowWall.NO_LANE).append("」。主持人可以按［填參與角色］寫出這個流程有哪些人，")
                     .append("AI 會把每一步分給他們。）\n");
-        List<FlowNode> read = reading(c, r);
-        for (int i = 0; i < read.size(); i++) {
-            FlowNode x = read.get(i);
-            String next = i + 1 < read.size() ? read.get(i + 1).id : null;
+        boolean commands = c.nodes.stream().anyMatch(x -> x.commandId != null);
+        int part = -1;
+        for (FlowNode x : main) {
+            if (!c.phases.isEmpty() && x.phase != part && !"END".equals(x.kind)) {
+                part = x.phase;
+                sb.append("\n**").append(c.phases.get(part)).append("**\n");
+            }
             switch (x.kind) {
                 case "ACTION" -> {
-                    sb.append(num.get(x.id)).append(" 〔").append(laneName.getOrDefault(x.lane, "")).append("〕");
-                    if (x.commandId != null) sb.append(x.text).append(" → ").append(x.eventText);
-                    else sb.append(x.eventText).append("（還沒有指令）");
-                    if (x.policy != null) sb.append("（自動：").append(x.policy).append("）");
-                    List<FlowEdge> outs = FlowPaths.out(c, x.id);
-                    if (outs.size() == 1 && !outs.get(0).to.equals(next)) sb.append(" → ").append(target(c, outs.get(0), r, num));
-                    sb.append("\n");
+                    sb.append(step(x, num, laneName, commands)).append("\n");
                     for (String note : x.notes) sb.append("　　").append(note).append("\n");
                 }
                 case "DECISION" -> {
-                    sb.append("◇ ").append(x.text).append("\n　");
-                    List<String> ways = new ArrayList<>();
-                    for (FlowEdge e : FlowPaths.out(c, x.id)) ways.add("［" + e.guard + "］→ " + target(c, e, r, num));
-                    sb.append(String.join("　", ways)).append("\n");
+                    sb.append("◇ ").append(x.text).append("\n");
+                    for (List<FlowNode> way : ways(c, x)) {
+                        String guard = c.edges.stream().filter(e -> e.to.equals(way.get(0).id)).findFirst().orElseThrow().guard;
+                        FlowEdge last = FlowPaths.out(c, way.get(way.size() - 1).id).get(0);
+                        sb.append("　［").append(guard).append("］→ ")
+                                .append(String.join(" → ", way.stream().map(s -> step(s, num, laneName, commands)).toList()))
+                                .append(" → ").append(target(c, last, r, num)).append("\n");
+                        for (FlowNode s : way) for (String note : s.notes) sb.append("　　").append(note).append("\n");
+                    }
+                    FlowPaths.out(c, x.id).stream().filter(e -> !FlowPaths.node(c, e.to).side).forEach(e ->
+                            sb.append("　［").append(e.guard).append("］→ ").append("end".equals(e.to) ? "◎ 結束" : "往下").append("\n"));
                 }
-                case "FORK" -> sb.append("▮ 同時進行：").append(String.join("、",
-                        FlowPaths.out(c, x.id).stream().map(e -> target(c, e, r, num)).toList())).append("\n");
-                case "JOIN" -> sb.append("▮ 都完成後 → ").append(String.join("、",
-                        FlowPaths.out(c, x.id).stream().map(e -> target(c, e, r, num)).toList())).append("\n");
+                case "FORK" -> sb.append("▮ 同時進行：\n");
+                case "JOIN" -> sb.append("▮ 都完成後往下\n");
                 default -> {
                 }
             }
@@ -167,15 +185,19 @@ public final class FlowText {
         return sb.toString();
     }
 
+    /** One step on a line; that it has no command yet is only worth saying when others have one. */
+    private static String step(FlowNode x, Map<String, String> num, Map<String, String> laneName, boolean commands) {
+        return num.get(x.id) + " 〔" + laneName.getOrDefault(x.lane, "") + "〕"
+                + (x.commandId != null ? x.text + " → " + x.eventText : x.eventText + (commands ? "（還沒有指令）" : ""))
+                + (x.policy != null ? "（自動：" + x.policy + "）" : "");
+    }
+
     private static String target(FlowChart c, FlowEdge e, Ranks r, Map<String, String> num) {
         FlowNode t = FlowPaths.node(c, e.to);
         return switch (t.kind) {
             case "END" -> "◎ 結束";
-            case "ACTION" -> (r.isBack(e) ? "回到 " : "") + num.get(t.id);
-            case "DECISION" -> "◇ " + t.text;
-            case "FORK" -> "▮ 同時進行";
-            case "JOIN" -> "▮ 匯合";
-            default -> t.id;
+            case "ACTION" -> (r.isBack(e) ? "回到 " : "接 ") + num.get(t.id);
+            default -> "接 ▮ 同時進行";
         };
     }
 

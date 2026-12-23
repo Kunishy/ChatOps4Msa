@@ -22,6 +22,12 @@ class StormingTest {
     }
 
     @Test
+    @DisplayName("bot 排好的時間軸畫成流程圖")
+    void arrangedFlow() throws Exception {
+        Bench.run(ArrangedFlowHarness::run);
+    }
+
+    @Test
     @DisplayName("Aggregate 設計畫布")
     void canvas() throws Exception {
         Bench.run(CanvasHarness::run);

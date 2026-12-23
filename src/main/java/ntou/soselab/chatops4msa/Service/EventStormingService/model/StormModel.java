@@ -219,6 +219,8 @@ public final class StormModel {
         public List<FlowEdge> edges = new ArrayList<>();
         public List<FlowQuestion> questions = new ArrayList<>();
         public List<String> warnings = new ArrayList<>();
+        /** The parts it is drawn in, one under the other: the phases of the timeline. Empty: one part. */
+        public List<String> phases = new ArrayList<>();
         /** false: the LLM gave nothing usable, so the paths follow the wall's columns only. */
         public boolean byLlm;
         /** The number of people the facilitator gave; set when the LLM put the steps in that many roles (lanes). */
@@ -242,13 +244,17 @@ public final class StormModel {
 
     public static class FlowNode {
         /**
-         * e1.. for the wall's events (in timeline order); d{n} the diamond and f{n}/j{n} the bars of column n
-         * of the wall; start, end.
+         * e1.. for the wall's events (in timeline order); d_{event} the diamond after that event of the main line,
+         * f_{event}/j_{event} the bars around the events that happen together with it; start, end.
          */
         public String id;
         public String kind;          // START, END, ACTION, DECISION, FORK, JOIN
         /** Column of the wall it belongs to, from 1 (0 for start and end). */
         public int column;
+        /** Which of the chart's phases it is drawn in, from 0. */
+        public int phase;
+        /** On a way that leaves the main line (something went wrong), not on the main line itself. */
+        public boolean side;
         public String lane;
         /** The command (or the event itself when no command creates it yet); the question of a diamond. */
         public String text;

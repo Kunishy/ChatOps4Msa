@@ -86,6 +86,25 @@ public class BoardReader {
         return new BoardSnapshot(stickies, parked, links, parkingFrameId, frames);
     }
 
+    /** The texts on the board (phase titles and such); empty when Miro does not give them. */
+    public List<BoardText> texts(Session session) {
+        List<BoardText> out = new ArrayList<>();
+        try {
+            for (JSONObject item : miro.listItems(token(session), session.boardId, "text")) {
+                JSONObject data = item.optJSONObject("data"), pos = item.optJSONObject("position"), geo = item.optJSONObject("geometry"),
+                        parent = item.optJSONObject("parent");
+                if (data == null || pos == null) continue;
+                List<String> lines = Arrays.stream(data.optString("content").split("(?i)</p>|<br\\s*/?>"))
+                        .map(BoardReader::stripHtml).filter(x -> !x.isEmpty()).toList();
+                if (!lines.isEmpty()) out.add(new BoardText(lines, parent == null ? null : parent.optString("id", null),
+                        pos.optDouble("x", 0), geo == null ? 0 : geo.optDouble("width", 0)));
+            }
+        } catch (MiroClient.MiroApiException e) {
+            System.out.println("[Storm] could not read the texts on the board: " + e.getMessage());
+        }
+        return out;
+    }
+
     static Sticky toSticky(JSONObject item) {
         Sticky s = new Sticky();
         s.id = item.optString("id");
@@ -159,6 +178,22 @@ public class BoardReader {
 
     /** A frame: position is its center on the board; children's positions are relative to its top-left corner. */
     public record Frame(String id, String title, double x, double y, double width, double height) {
+    }
+
+    /** A text on the board; x is its center, relative to the frame it is in. */
+    public record BoardText(List<String> lines, String frameId, double x, double width) {
+        public String firstLine() {
+            return lines.get(0);
+        }
+
+        /** Written above a phase of the timeline by the bot: 「1. 職缺需求與建立」 and, on the next line, its start and end. */
+        public boolean isPhaseTitle() {
+            return firstLine().matches("\\d+\\. .+");
+        }
+
+        public double left() {
+            return x - width / 2;
+        }
     }
 
     public record BoardSnapshot(List<Sticky> stickies, List<Sticky> parked, List<Link> links, String parkingFrameId,

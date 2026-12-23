@@ -19,7 +19,6 @@ import org.json.JSONObject;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
-import java.util.concurrent.CompletableFuture;
 
 /**
  * The Process Modelling flow diagram: the bot drafts a UML activity diagram from the wall (the timeline the
@@ -99,7 +98,7 @@ public class StormFlowService {
         }
         BoardSnapshot snap = kit.read(s);
         if (snap == null) return Answer.no("讀不到白板。");
-        FlowWall.Wall w = FlowWall.wall(snap);
+        FlowWall.Wall w = FlowWall.wall(snap, board.texts(s));
         if (w.steps().size() < 2) {
             String r = "事件牆上的事件不到兩張，還畫不出流程圖。";
             if (actor == null) msg.post(s, r);
@@ -107,24 +106,25 @@ public class StormFlowService {
         }
         if (actor == null)
             msg.post(s, "畫流程圖（UML 活動圖）中（約半分鐘）…" + (s.mode == Mode.NOVICE ? "\n" + NOVICE : ""));
-        String columns = FlowWall.llmColumns(w);
-        // the roles are a call of their own, at the same time as the paths
+        boolean scoped = s.scope != null && s.scope.confirmed();
+        JSONObject out = llm.draft(s, "flow", Map.of("columns", FlowWall.llmColumns(w), "exceptions", FlowWall.llmExceptions(w),
+                "notes", FlowWall.llmNotes(w)), json -> FlowPaths.check(w, json, scoped));
+        FlowPlan plan = FlowPlan.of(w, out, scoped);
+        FlowWall.Wall drawn = plan.wall(w);   // who does what is only asked for what is on the diagram
         List<String> written = s.flowRoleNames == null || s.flowRoleNames.isEmpty() ? null : s.flowRoleNames;
         // nobody wrote who takes part: the people stickies on the board are the roles, for the steps nobody wrote a person for
-        List<String> given = written == null && s.flowRoles == null ? FlowRoles.boardRoles(snap.stickies(), w) : written;
+        List<String> given = written == null && s.flowRoles == null ? FlowRoles.boardRoles(snap.stickies(), drawn) : written;
         boolean fromBoard = written == null && given != null;
         Integer people = given != null ? Integer.valueOf(given.size()) : s.flowRoles;
-        int toAssign = FlowRoles.assignable(w).size();
+        int toAssign = FlowRoles.assignable(drawn).size();
         int n = people == null ? 0 : given != null ? people : Math.min(people, toAssign);
         // roles from the board: the LLM only gives out the steps nobody wrote a person for
-        String assign = fromBoard ? FlowRoles.llmAssignUnwritten(w, given) : FlowRoles.llmAssign(w);
-        CompletableFuture<JSONObject> rolesCall = people == null || toAssign == 0 ? null : CompletableFuture.supplyAsync(() ->
-                llm.draftFlowRoles(s, n, given, columns, assign, fromBoard,
-                        json -> fromBoard ? FlowRoles.checkBoard(w, json, given) : FlowRoles.checkRoles(w, json, n, given)));
-        JSONObject out = llm.draft(s, "flow", Map.of("columns", columns, "notes", FlowWall.llmNotes(w)), json -> FlowPaths.check(w, json));
-        FlowRoles.Roles assigned = rolesCall == null ? null
-                : fromBoard ? FlowRoles.fromBoard(w, rolesCall.join(), given) : FlowRoles.roles(w, rolesCall.join(), n, given);
-        FlowChart c = FlowPaths.build(w, out, name(s, snap), assigned).chart();
+        JSONObject roleDraft = people == null || toAssign == 0 ? null : llm.draftFlowRoles(s, n, given, FlowWall.llmColumns(drawn),
+                fromBoard ? FlowRoles.llmAssignUnwritten(drawn, given) : FlowRoles.llmAssign(drawn), fromBoard,
+                json -> fromBoard ? FlowRoles.checkBoard(drawn, json, given) : FlowRoles.checkRoles(drawn, json, n, given));
+        FlowRoles.Roles assigned = roleDraft == null ? null
+                : fromBoard ? FlowRoles.fromBoard(drawn, roleDraft, given) : FlowRoles.roles(drawn, roleDraft, n, given);
+        FlowChart c = FlowPaths.build(w, plan, name(s, snap), assigned).chart();
         if (assigned != null) {
             c.roles = people;
             c.roleNames = given;
@@ -210,7 +210,7 @@ public class StormFlowService {
         int failed = 0, arrowsFailed = 0;
         for (FlowDrawing.Box b : layout.boxes()) {
             String id = MiroEditor.tried(() -> switch (b.kind()) {
-                case "legend", "title" -> editor.createText(token, s.boardId, frameId, b.text(), b.x(), b.y(), b.width(), b.fontSize(), b.bold());
+                case "legend", "phase", "title" -> editor.createText(token, s.boardId, frameId, b.text(), b.x(), b.y(), b.width(), b.fontSize(), b.bold());
                 default -> editor.createNode(token, s.boardId, frameId, b.shape(), b.text(), b.bold(), b.fill(), b.border(),
                         b.fontSize(), b.x(), b.y(), b.width(), b.height());
             });
@@ -224,7 +224,7 @@ public class StormFlowService {
         for (FlowDrawing.Arrow a : layout.arrows()) {
             String from = idOf.get(a.from()), to = idOf.get(a.to());
             String id = from == null || to == null ? null
-                    : MiroEditor.tried(() -> editor.createConnector(token, s.boardId, from, to, a.fromSide(), a.toSide(), a.caption()));
+                    : MiroEditor.tried(() -> editor.createConnector(token, s.boardId, from, to, a.fromSide(), a.toSide(), a.caption(), a.captionAt()));
             if (id == null) arrowsFailed++;
             else c.connectorIds.add(id);
         }

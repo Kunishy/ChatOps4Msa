@@ -1,4 +1,4 @@
-package ntou.soselab.chatops4msa.Service.EventStormingService.discord;
+package ntou.soselab.chatops4msa.Service.EventStormingService.core;
 
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Session;
 

@@ -1,11 +1,12 @@
 package ntou.soselab.chatops4msa.Service.EventStormingService.session;
 
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.ButtonResult;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.ButtonTable;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.Press;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormKit;
 import net.dv8tion.jda.api.interactions.components.buttons.Button;
 import net.dv8tion.jda.api.interactions.components.selections.StringSelectMenu;
-import ntou.soselab.chatops4msa.Service.EventStormingService.discord.StormIds;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormIds;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.*;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormTemplate;
 import ntou.soselab.chatops4msa.Service.MiroService.MiroClient;
@@ -103,12 +104,6 @@ public class SessionSetup {
     /** Someone picked a board in the "看其他白板的例子" menu. Kept for the experiment log. */
     void logDemoView(Session s, String actor, StormTemplate t) {
         kit.store.log(s.id, actor, "demo_view", Map.of("template", t.id));
-    }
-
-    /** Null when the bot reads this session's board; otherwise the reply for commands that need the board. */
-    static String demoOnly(Session s) {
-        StormTemplate t = StormTemplate.of(s);
-        return t.readsBoard ? null : "這場的白板是「" + t.label + "」，bot 目前只提供範例，不讀這種白板。";
     }
 
     // ---------------- people ----------------
@@ -218,8 +213,13 @@ public class SessionSetup {
 
     // ---------------- novice or familiar mode ----------------
 
+    void buttons(ButtonTable t) {
+        t.on("mode", (s, actor, name, b) -> onModeVote(s, actor, b), "投模式");
+        t.on("modeend", (s, actor, name, b) -> onEndModeVote(s, actor), "結束模式投票");
+    }
+
     /** [新手模式] / [熟悉模式]: one vote each, pressing the other one changes it. The message shows the count. */
-    ButtonResult onModeVote(Session s, String actor, Press b) {
+    private ButtonResult onModeVote(Session s, String actor, Press b) {
         if (modeDecided(s)) return ButtonResult.reply("投票已經結束，這場用" + StormKit.modeLabel(s.mode) + "模式。");
         String mode = b.arg(0);
         if (!"NOVICE".equals(mode) && !"FAMILIAR".equals(mode)) return ButtonResult.reply("這個按鈕已失效。");
@@ -233,7 +233,7 @@ public class SessionSetup {
     }
 
     /** [結束投票]: the facilitator settles the mode without waiting for everyone. */
-    ButtonResult onEndModeVote(Session s, String actor) {
+    private ButtonResult onEndModeVote(Session s, String actor) {
         if (!s.isFacilitator(actor)) return ButtonResult.reply("由主持人結束投票。");
         if (modeDecided(s))
             return ButtonResult.reply("模式已經決定了（" + StormKit.modeLabel(s.mode) + "）。要改的話可以 /storming undo。");

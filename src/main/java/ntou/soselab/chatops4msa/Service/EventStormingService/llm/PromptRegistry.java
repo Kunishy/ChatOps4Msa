@@ -54,7 +54,8 @@ public class PromptRegistry {
     private Prompt load(String task, int version) {
         String path = "prompts/storming/" + task + "_v" + version + ".txt";
         try (InputStreamReader reader = new InputStreamReader(new ClassPathResource(path).getInputStream(), StandardCharsets.UTF_8)) {
-            String text = FileCopyUtils.copyToString(reader);
+            // Git checks files out with other line endings on Windows: the prompt, and its hash in the log, must not depend on it
+            String text = FileCopyUtils.copyToString(reader).replace("\r\n", "\n");
             String[] parts = text.split("(?m)^=== USER ===\\s*$", 2);
             String system = parts[0].trim();
             String user = parts.length > 1 ? parts[1].trim() : "";

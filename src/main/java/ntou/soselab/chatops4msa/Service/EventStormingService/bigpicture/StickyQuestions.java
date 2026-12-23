@@ -2,6 +2,9 @@ package ntou.soselab.chatops4msa.Service.EventStormingService.bigpicture;
 
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.MiroEditor;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.ButtonResult;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.ButtonTable;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Press;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Proposals;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.SpeechGate;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormKit;
 import net.dv8tion.jda.api.interactions.components.ActionRow;
@@ -9,7 +12,7 @@ import net.dv8tion.jda.api.interactions.components.buttons.Button;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader.BoardSnapshot;
 import ntou.soselab.chatops4msa.Service.EventStormingService.check.SimilarityService;
 import ntou.soselab.chatops4msa.Service.EventStormingService.check.StormRules;
-import ntou.soselab.chatops4msa.Service.EventStormingService.discord.StormIds;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormIds;
 import ntou.soselab.chatops4msa.Service.EventStormingService.llm.StormLlm;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.*;
 import ntou.soselab.chatops4msa.Service.MiroService.MiroClient;
@@ -67,7 +70,7 @@ public class StickyQuestions {
             List<String> ids = group.stream().map(x -> x.id).toList();
             inMerge.addAll(ids);
             String texts = String.join("／", group.stream().map(x -> "「" + x.text + "」").toList());
-            kit.proposal(s, "MERGE", null, ids, texts + " 是同一件事嗎？", batches.next());
+            kit.proposal(s, Proposals.MERGE, null, ids, texts + " 是同一件事嗎？", batches.next());
         }
 
         List<Sticky> toClassify = snap.stickies().stream().filter(x -> x.type != StickyType.HOTSPOT).toList();
@@ -76,15 +79,15 @@ public class StickyQuestions {
             Sticky st = byId.get(l.stickyId());
             if (st == null) continue;
             // questions and external systems wait for their own steps (Hot Spot and 人員與外部系統)
-            if (l.labels().contains("question")) kit.proposal(s, "LABEL_LATER", "question", List.of(st.id), l.evidence(), LATER_STEP);
-            if (l.labels().contains("external_system")) kit.proposal(s, "LABEL_LATER", "external_system", List.of(st.id), l.evidence(), LATER_STEP);
+            if (l.labels().contains("question")) kit.proposal(s, Proposals.LABEL_LATER, "question", List.of(st.id), l.evidence(), LATER_STEP);
+            if (l.labels().contains("external_system")) kit.proposal(s, Proposals.LABEL_LATER, "external_system", List.of(st.id), l.evidence(), LATER_STEP);
             if (inMerge.contains(st.id)) continue;
             String label = LABEL_PRIORITY.stream().filter(l.labels()::contains).findFirst().orElse(null);
             if (label == null) continue;
             boolean itemized = s.mode == Mode.NOVICE || FAMILIAR_ITEMIZED.contains(label);
             String author = itemized ? privateAuthor(s, st, label) : null;
-            if (author != null) kit.proposal(s, "LABEL", label, List.of(st.id), l.evidence(), PRIVATE_BATCH).privateTo = author;
-            else kit.proposal(s, "LABEL", label, List.of(st.id), l.evidence(), itemized ? batches.next() : REMINDER_ONLY);
+            if (author != null) kit.proposal(s, Proposals.LABEL, label, List.of(st.id), l.evidence(), PRIVATE_BATCH).privateTo = author;
+            else kit.proposal(s, Proposals.LABEL, label, List.of(st.id), l.evidence(), itemized ? batches.next() : REMINDER_ONLY);
         }
         kit.store.save(s);
         if (s.proposals.stream().noneMatch(p -> !p.resolved && isCleanup(p))) {
@@ -102,13 +105,25 @@ public class StickyQuestions {
         return s.proposals.stream().anyMatch(p -> !p.resolved && isCleanup(p) && (p.batch > 0 || p.batch == PRIVATE_BATCH));
     }
 
+    /** Answers to the questions (p) are listed by StepRunner: the last one starts the timeline. */
+    public void buttons(ButtonTable t) {
+        t.on("expand", (s, actor, name, b) -> expand(s), "展開提醒");
+    }
+
+    /** What /storming history calls an answer. */
+    public static String answerLabel(Session s, Press b) {
+        Proposal p = s.proposals.stream().filter(x -> x.id.equals(b.arg(0))).findFirst().orElse(null);
+        if (p != null && p.privateTo != null) return "回覆私下的便利貼問題"; // undo is announced: keep it neutral
+        return StormKit.choiceLabel(b.arg(1)) + (p == null || p.text == null ? "" : "「" + StormKit.truncate(p.text, 24) + "」");
+    }
+
     /** [展開]: the questions only counted in the reminder are asked one by one (privately when they can be). */
-    public ButtonResult expand(Session s) {
+    private ButtonResult expand(Session s) {
         BoardSnapshot snap = kit.readQuiet(s);
         Map<String, Sticky> stickies = StormKit.byId(snap);
         Batcher batches = new Batcher(maxBatch(s) + 1);
         for (Proposal p : s.proposals) {
-            if (p.resolved || !"LABEL".equals(p.kind) || p.batch != REMINDER_ONLY) continue;
+            if (p.resolved || !Proposals.LABEL.equals(p.kind) || p.batch != REMINDER_ONLY) continue;
             p.messageId = null;
             String author = p.stickyIds.isEmpty() ? null : privateAuthor(s, stickies.get(p.stickyIds.get(0)), p.label);
             if (author != null) {
@@ -124,8 +139,8 @@ public class StickyQuestions {
     public void releaseLater(Session s, String label, BoardSnapshot snap) {
         Batcher batches = new Batcher(maxBatch(s) + 1);
         for (Proposal p : s.proposals) {
-            if (!"LABEL_LATER".equals(p.kind) || !label.equals(p.label) || p.resolved) continue;
-            p.kind = "LABEL";
+            if (!Proposals.LABEL_LATER.equals(p.kind) || !label.equals(p.label) || p.resolved) continue;
+            p.kind = Proposals.LABEL;
             p.batch = batches.next();
         }
         postNextBatch(s, snap);
@@ -139,7 +154,7 @@ public class StickyQuestions {
     }
 
     private static boolean isCleanup(Proposal p) {
-        return "MERGE".equals(p.kind) || "LABEL".equals(p.kind);
+        return Proposals.MERGE.equals(p.kind) || Proposals.LABEL.equals(p.kind);
     }
 
     private static int maxBatch(Session s) {
@@ -275,7 +290,7 @@ public class StickyQuestions {
                 .filter(p -> !p.resolved && p.messageId == null && p.batch > 0 && isCleanup(p))
                 .mapToInt(p -> p.batch).min();
         List<Proposal> reminders = s.proposals.stream()
-                .filter(p -> !p.resolved && "LABEL".equals(p.kind) && p.batch == REMINDER_ONLY && p.messageId == null).toList();
+                .filter(p -> !p.resolved && Proposals.LABEL.equals(p.kind) && p.batch == REMINDER_ONLY && p.messageId == null).toList();
         if (nextBatch.isPresent()) {
             Map<String, Sticky> byId = StormKit.byId(snap);
             List<Proposal> items = s.proposals.stream()
@@ -290,7 +305,7 @@ public class StickyQuestions {
                 p.messageId = "posted";
             }
             // the reason for asking about duplicates is the same each time: said once per message
-            if (s.mode == Mode.NOVICE && items.stream().anyMatch(p -> "MERGE".equals(p.kind)))
+            if (s.mode == Mode.NOVICE && items.stream().anyMatch(p -> Proposals.MERGE.equals(p.kind)))
                 sb.append("\n（同一件事寫成多張，時間軸會重複、投票會分散。）");
             kit.store.save(s);
             kit.msg.post(s, sb.toString(), buttons);
@@ -310,7 +325,7 @@ public class StickyQuestions {
     }
 
     private static String questionText(Session s, Proposal p, Map<String, Sticky> byId) {
-        if ("MERGE".equals(p.kind))
+        if (Proposals.MERGE.equals(p.kind))
             return p.text;
         String t = stickyText(p, byId);
         String evidence = p.text == null || p.text.isBlank() ? "" : (s.mode == Mode.NOVICE ? "\n　為什麼：" : "\n　依據：") + p.text;
@@ -331,7 +346,7 @@ public class StickyQuestions {
     }
 
     private static List<Button> threadButtons(Session s, Proposal p, String mark) {
-        if ("MERGE".equals(p.kind))
+        if (Proposals.MERGE.equals(p.kind))
             return List.of(answerButton(Button::primary, s, p, "merge", mark + "合併"), answerButton(Button::secondary, s, p, "keep", mark + "保留"));
         return switch (p.label) {
             case "out_of_scope", "unsure_scope", "not_event" -> List.of(

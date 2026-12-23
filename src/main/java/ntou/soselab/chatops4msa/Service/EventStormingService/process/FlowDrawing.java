@@ -2,6 +2,7 @@ package ntou.soselab.chatops4msa.Service.EventStormingService.process;
 
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader.BoardSnapshot;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Texts;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.*;
 import java.util.*;
 
@@ -101,17 +102,17 @@ public final class FlowDrawing {
             switch (n.kind) {
                 case "START" -> boxes.add(new Box("node", p.key(), "circle", "", false, "#111827", "#111827", 14, cx, cy, CIRCLE, CIRCLE));
                 case "END" -> boxes.add(new Box("node", p.key(), "circle", "結束", false, "#ffffff", "#111827", 14, cx, cy, CIRCLE + 16, CIRCLE + 16));
-                case "DECISION" -> boxes.add(new Box("node", p.key(), "rhombus", FlowWall.oneLine(n.text, 30), false, "#ffffff", "#374151", 14, cx, cy, DIAMOND, DIAMOND));
+                case "DECISION" -> boxes.add(new Box("node", p.key(), "rhombus", Texts.oneLine(n.text, 30), false, "#ffffff", "#374151", 14, cx, cy, DIAMOND, DIAMOND));
                 case "FORK", "JOIN" -> boxes.add(new Box("node", p.key(), "rectangle", "", false, "#111827", "#111827", 14, cx, cy, BAR_W, BAR_H));
                 default -> {
                     boolean cmd = n.commandId != null;
-                    String text = cmd ? FlowWall.oneLine(n.text, 28) + "\n→ " + FlowWall.oneLine(n.eventText, 28) : FlowWall.oneLine(n.eventText, 28);
-                    if (n.policy != null) text += "\n（自動：" + FlowWall.oneLine(n.policy, 20) + "）";
+                    String text = cmd ? Texts.oneLine(n.text, 28) + "\n→ " + Texts.oneLine(n.eventText, 28) : Texts.oneLine(n.eventText, 28);
+                    if (n.policy != null) text += "\n（自動：" + Texts.oneLine(n.policy, 20) + "）";
                     boxes.add(new Box("node", p.key(), "round_rectangle", text, cmd, cmd ? "#dbeafe" : "#ffedd5",
                             cmd ? "#2563eb" : "#ea580c", 16, cx, cy, NODE_W, NODE_H));
                     if (!n.notes.isEmpty()) {
                         boolean hot = n.notes.stream().anyMatch(x -> x.startsWith("⚠"));
-                        String text2 = String.join("\n", n.notes.stream().limit(3).map(x -> FlowWall.oneLine(x, 30)).toList());
+                        String text2 = String.join("\n", n.notes.stream().limit(3).map(x -> Texts.oneLine(x, 30)).toList());
                         boxes.add(new Box("note", "note:" + n.id, "rectangle", text2, false, hot ? "#fce7f3" : "#dcfce7",
                                 hot ? "#db2777" : "#16a34a", 14, cx, cy + NODE_H / 2 + 15 + NOTE_H / 2, NODE_W, NOTE_H));
                     }

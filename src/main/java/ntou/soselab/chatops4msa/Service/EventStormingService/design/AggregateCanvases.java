@@ -3,9 +3,10 @@ package ntou.soselab.chatops4msa.Service.EventStormingService.design;
 import net.dv8tion.jda.api.interactions.components.ActionRow;
 import net.dv8tion.jda.api.interactions.components.buttons.Button;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader.BoardSnapshot;
-import ntou.soselab.chatops4msa.Service.EventStormingService.discord.StormIds;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormIds;
 import ntou.soselab.chatops4msa.Service.EventStormingService.check.StormRules;
-import ntou.soselab.chatops4msa.Service.EventStormingService.llm.StormLlm;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Texts;
+import ntou.soselab.chatops4msa.Service.EventStormingService.llm.CanvasLlm;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.*;
 
 import java.util.*;
@@ -45,10 +46,10 @@ public final class AggregateCanvases {
     public record Wall(List<Sticky> events, List<Sticky> commands, List<CommandEvents> pairs, List<Sticky> context,
                        Map<String, List<String>> linked, List<String> warnings) {
 
-        public StormLlm.CanvasInput input(Group g, List<String> others) {
+        public CanvasLlm.Input input(Group g, List<String> others) {
             Map<String, List<String>> creates = new LinkedHashMap<>();
             for (CommandEvents p : pairs) creates.put(p.commandId, p.eventIds);
-            return new StormLlm.CanvasInput(g.name, g.reason, events, commands, creates, context, linked, others);
+            return new CanvasLlm.Input(g.name, g.reason, events, commands, creates, context, linked, others);
         }
     }
 
@@ -173,7 +174,7 @@ public final class AggregateCanvases {
             out.add("狀態有 " + c.states.size() + " 個，偏多：可能把好幾段流程塞進同一個 Aggregate，要不要拆開？");
         if (c.states.size() <= 2 && rules == 0)
             out.add("狀態只有 " + c.states.size() + " 個、也沒有一定要守的規則：它可能只是在存資料，要不要併進別的 Aggregate？");
-        if (rules >= StormLlm.MAX_CANVAS_RULES)
+        if (rules >= CanvasLlm.MAX_RULES)
             out.add("一定要守的規則有 " + rules + " 條：這個 Aggregate 偏複雜，寫程式和測試要多花力氣。");
         if (c.policies.size() >= 3 && c.policies.size() > rules)
             out.add("事後補救的規則比一定要守的多：邏輯可能漏到 Aggregate 外面了，要不要把其中幾條改成一定要守？");
@@ -402,11 +403,11 @@ public final class AggregateCanvases {
 
     /** The commands of the canvas whose text shares the most two-character pieces with the text (all on a tie at 0). */
     static List<String> closest(String text, AggregateCanvas c) {
-        Set<String> mine = bigrams(text);
+        Set<String> mine = Texts.bigrams(norm(text));
         int best = 0;
         List<String> out = new ArrayList<>();
         for (CommandEvents p : c.commands) {
-            Set<String> b = bigrams(textOf(c, p.commandId));
+            Set<String> b = Texts.bigrams(norm(textOf(c, p.commandId)));
             b.retainAll(mine);
             if (b.size() > best) {
                 best = b.size();
@@ -414,13 +415,6 @@ public final class AggregateCanvases {
             }
             if (b.size() == best) out.add(p.commandId);
         }
-        return out;
-    }
-
-    private static Set<String> bigrams(String text) {
-        String t = norm(text);
-        Set<String> out = new HashSet<>();
-        for (int i = 0; i + 1 < t.length(); i++) out.add(t.substring(i, i + 2));
         return out;
     }
 

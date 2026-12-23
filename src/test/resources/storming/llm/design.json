@@ -1,0 +1,68 @@
+[
+ {
+  "answer": {
+   "reason": "錄取決定與 offer 的回覆及通知結果要一致",
+   "name": "錄取與 offer",
+   "events": [
+    "e16",
+    "e17",
+    "e18",
+    "e19",
+    "e20",
+    "e21"
+   ]
+  },
+  "about": "[角色] 你是 EventStorming Software Design 的分群助手。有人對一個 Aggregate 候選提出修改建議，你要照建議改好這一群，\u2026",
+  "id": "9b89e904f559b1c7"
+ },
+ {
+  "answer": {"contexts": [
+   {
+    "name": "職缺管理",
+    "why": "職缺的建立與預算申請由HR及用人主管負責，流程獨立管理",
+    "aggregates": ["a1"]
+   },
+   {
+    "name": "應徵管理",
+    "why": "應徵流程由候選人與HR共同操作，專注履歷投遞與篩選",
+    "aggregates": ["a2"]
+   },
+   {
+    "name": "面試安排",
+    "why": "面試由HR、面試官及用人主管協同安排與評分",
+    "aggregates": ["a3"]
+   },
+   {
+    "name": "錄取與Offer",
+    "why": "錄取決策與Offer發出由用人主管與HR負責，與職缺管理及應徵流程分開",
+    "aggregates": ["a4"]
+   }
+  ]},
+  "about": "[角色] 你是 EventStorming Software Design 的助手。主持人已經接受了幾個 Aggregate，你要先劃一版 Bounded Co\u2026",
+  "id": "6afb8816ed1940c0"
+ },
+ {
+  "answer": {"contexts": [
+   {
+    "name": "職缺管理",
+    "why": "職缺的建立與預算申請由HR及用人主管負責，流程獨立管理",
+    "aggregates": ["a1"]
+   },
+   {
+    "name": "甄選流程",
+    "why": "應徵與面試皆由HR主導，涵蓋履歷投遞、篩選與面試安排",
+    "aggregates": [
+     "a2",
+     "a3"
+    ]
+   },
+   {
+    "name": "錄取與Offer",
+    "why": "錄取決策與Offer發出由用人主管與HR負責，與職缺管理分開",
+    "aggregates": ["a4"]
+   }
+  ]},
+  "about": "[角色] 你是 EventStorming Software Design 的助手。主持人已經接受了幾個 Aggregate，你要先劃一版 Bounded Co\u2026",
+  "id": "d147c00189baded8"
+ }
+]

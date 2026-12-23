@@ -1,12 +1,12 @@
 package ntou.soselab.chatops4msa.Service.EventStormingService.board;
 
-import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.MiroUndoOp;
 import ntou.soselab.chatops4msa.Service.MiroService.MiroClient;
 import org.json.JSONObject;
 import org.springframework.stereotype.Component;
 
 import java.util.*;
+import java.util.function.Supplier;
 
 /**
  * Every change the bot makes to the Miro board goes through here. Each change records how to reverse it
@@ -53,6 +53,47 @@ public class MiroEditor {
 
     public MiroEditor(MiroClient miro) {
         this.miro = miro;
+    }
+
+    /** One of many changes: the new item's id, or null when Miro refused it and the others should still go on. */
+    public static String tried(Supplier<String> change) {
+        try {
+            return change.get();
+        } catch (MiroClient.MiroApiException e) {
+            return null;
+        }
+    }
+
+    /** What the bot drew earlier, to be replaced: its frame and everything in it. */
+    public record Drawn(String frameId, List<String> connectors, List<String> notes, List<String> items) {
+    }
+
+    /**
+     * The frame to draw in. Drawn before and its frame is still there: that one, emptied (arrows before the shapes
+     * they join, so undo can put them back) and resized. Otherwise a new one. Null when Miro made none.
+     *
+     * @param earlier null when this was never drawn
+     * @param at      where a new frame goes: its center
+     */
+    public String frameFor(String token, String boardId, Map<String, BoardReader.Frame> frames, Drawn earlier, String title,
+                           Supplier<double[]> at, double width, double height) {
+        if (earlier == null || earlier.frameId() == null || !frames.containsKey(earlier.frameId())) {
+            double[] center = at.get();
+            return createFrame(token, boardId, title, center[0], center[1], width, height);
+        }
+        earlier.connectors().forEach(id -> deleteIfThere(() -> deleteConnector(token, boardId, id)));
+        earlier.notes().forEach(id -> deleteIfThere(() -> delete(token, boardId, id)));
+        earlier.items().forEach(id -> deleteIfThere(() -> deleteLabel(token, boardId, id)));
+        resizeFrame(token, boardId, frames.get(earlier.frameId()), width, height);
+        return earlier.frameId();
+    }
+
+    /** Someone may have deleted it by hand already. */
+    public static void deleteIfThere(Runnable delete) {
+        tried(() -> {
+            delete.run();
+            return null;
+        });
     }
 
     public void delete(String token, String boardId, String stickyId) {

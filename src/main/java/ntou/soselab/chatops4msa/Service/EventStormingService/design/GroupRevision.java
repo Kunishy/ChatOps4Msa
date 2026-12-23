@@ -1,6 +1,7 @@
 package ntou.soselab.chatops4msa.Service.EventStormingService.design;
 
 import ntou.soselab.chatops4msa.Service.EventStormingService.check.StormRules;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Texts;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Group;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Sticky;
 import org.json.JSONArray;
@@ -44,7 +45,7 @@ public final class GroupRevision {
         g.stickyIds.forEach(id -> groupOf.put(id, g.name));
         JSONArray arr = new JSONArray();
         for (Sticky e : sorted) {
-            JSONObject o = new JSONObject().put("id", aliasOf.get(e.id)).put("text", oneLine(e.text));
+            JSONObject o = new JSONObject().put("id", aliasOf.get(e.id)).put("text", Texts.oneLine(e.text));
             if (groupOf.containsKey(e.id)) o.put("group", groupOf.get(e.id));
             arr.put(o);
         }
@@ -58,13 +59,13 @@ public final class GroupRevision {
     public static Revised read(JSONObject out, Input in) {
         if (out == null) return null;
         List<String> fixes = new ArrayList<>();
-        String name = oneLine(out.optString("name"));
+        String name = Texts.oneLine(out.optString("name"));
         if (name.isEmpty()) return null;
         if (name.length() > MAX_NAME) {
             fixes.add("name cut to " + MAX_NAME);
             name = name.substring(0, MAX_NAME);
         }
-        String reason = oneLine(out.optString("reason"));
+        String reason = Texts.oneLine(out.optString("reason"));
         if (reason.isEmpty()) return null;
         if (reason.length() > MAX_REASON) reason = reason.substring(0, MAX_REASON) + "…";
         JSONArray arr = out.optJSONArray("events");
@@ -124,9 +125,5 @@ public final class GroupRevision {
             } else notes.add("「" + o.name + "」移出 " + taken.size() + " 張");
         }
         return notes;
-    }
-
-    static String oneLine(String s) {
-        return s == null ? "" : s.replace("\n", " ").trim();
     }
 }

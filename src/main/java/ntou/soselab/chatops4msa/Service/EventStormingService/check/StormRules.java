@@ -1,5 +1,6 @@
 package ntou.soselab.chatops4msa.Service.EventStormingService.check;
 
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Texts;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Link;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Sticky;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.StickyType;
@@ -16,17 +17,12 @@ public final class StormRules {
     private StormRules() {
     }
 
-    /** Provisional word list for "too technical". Built from general software terms, not from the test board. */
-    public static final List<String> TECH_WORDS = List.of(
-            "DB", "資料庫", "資料表", "API", "log", "伺服器", "server", "SQL", "MySQL", "JSON",
-            "cache", "快取", "queue", "微服務", "AD 帳號", "Excel", "寫入", "呼叫", "batch", "批次");
-
     // ---------- similarity ----------
 
     /** Character-bigram Jaccard similarity, the fallback when no SBERT service is configured. */
     public static double bigramJaccard(String a, String b) {
-        Set<String> x = bigrams(normalize(a));
-        Set<String> y = bigrams(normalize(b));
+        Set<String> x = Texts.bigrams(normalize(a));
+        Set<String> y = Texts.bigrams(normalize(b));
         if (x.isEmpty() || y.isEmpty()) return 0;
         Set<String> inter = new HashSet<>(x);
         inter.retainAll(y);
@@ -59,21 +55,6 @@ public final class StormRules {
         return a.compareTo(b) < 0 ? a + "|" + b : b + "|" + a;
     }
 
-    // ---------- single-sticky evidence (the LLM makes the final label) ----------
-
-    public static boolean looksLikeQuestion(String text) {
-        String t = text == null ? "" : text.trim();
-        return t.endsWith("?") || t.endsWith("？") || t.contains("怎麼辦") || t.endsWith("嗎");
-    }
-
-    public static List<String> techWordsIn(String text) {
-        List<String> found = new ArrayList<>();
-        if (text == null) return found;
-        String lower = text.toLowerCase();
-        for (String w : TECH_WORDS) if (lower.contains(w.toLowerCase())) found.add(w);
-        return found;
-    }
-
     // ---------- Process Modeling: missing triggers (PM3) ----------
 
     /**
@@ -102,7 +83,7 @@ public final class StormRules {
         return missing;
     }
 
-    // ---------- Software Design: the two rules (SD3) and boundaries (SD4) ----------
+    // ---------- Software Design: the two rules (SD3) ----------
 
     public record Violation(String rule, Sticky from, Sticky to, String suggestion) {
     }
@@ -118,21 +99,6 @@ public final class StormRules {
                 out.add(new Violation("事件→事件", from, to, "中間插入 Policy（例如「當…時就…」）或一個 Command"));
             if (from.type == StickyType.COMMAND && to.type == StickyType.COMMAND)
                 out.add(new Violation("Command→Command", from, to, "中間插入產生的事件，或拆成兩個 Aggregate 之間的 Policy"));
-        }
-        return out;
-    }
-
-    public record CrossLink(Link link, Sticky from, Sticky to, String fromContext, String toContext) {
-    }
-
-    /** Links whose two ends sit in different bounded contexts. contextOf maps sticky id to context name. */
-    public static List<CrossLink> crossContextLinks(Map<String, Sticky> byId, List<Link> links, Map<String, String> contextOf) {
-        List<CrossLink> out = new ArrayList<>();
-        for (Link l : links) {
-            String a = contextOf.get(l.fromId);
-            String b = contextOf.get(l.toId);
-            if (a != null && b != null && !a.equals(b))
-                out.add(new CrossLink(l, byId.get(l.fromId), byId.get(l.toId), a, b));
         }
         return out;
     }
@@ -161,13 +127,6 @@ public final class StormRules {
 
     private static String normalize(String s) {
         return s == null ? "" : s.toLowerCase().replaceAll("[\\s\\p{Punct}，。、？！：；「」（）]", "");
-    }
-
-    private static Set<String> bigrams(String s) {
-        Set<String> out = new HashSet<>();
-        if (s.length() == 1) out.add(s);
-        for (int i = 0; i + 1 < s.length(); i++) out.add(s.substring(i, i + 2));
-        return out;
     }
 
     private static int find(int[] p, int i) {

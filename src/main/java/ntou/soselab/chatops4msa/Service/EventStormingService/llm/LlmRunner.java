@@ -1,6 +1,5 @@
 package ntou.soselab.chatops4msa.Service.EventStormingService.llm;
 
-import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Session;
 import org.json.JSONObject;
 
 import java.util.Map;
@@ -49,31 +48,27 @@ final class LlmRunner {
             return raw;
         } catch (Exception e) {
             raw.content = raw.content == null ? "" : raw.content;
-            callLog.write(sessionId, prompt, raw.model, raw.inputHash, raw.content, raw.millis, raw.tokens, raw.cached,
-                    "error: " + e.getClass().getSimpleName());
+            raw.log("error: " + e.getClass().getSimpleName());
             System.out.println("[Storm] LLM task " + task + " failed: " + e.getClass().getSimpleName());
             return null;
         }
     }
 
     /** One model answer and how it was made. */
-    static final class Raw {
-        String sessionId;
-        PromptRegistry.Prompt prompt;
-        String model;
-        String inputHash;
-        String content;
+    final class Raw {
+        private String sessionId;
+        private PromptRegistry.Prompt prompt;
+        private String model;
+        private String inputHash;
+        private String content;
+        private long millis;
+        private int tokens;
+        private boolean cached;
         JSONObject json;
-        long millis;
-        int tokens;
-        boolean cached;
 
-        void log(LlmCallLog log, Session session, String validation) {
-            log.write(session.id, prompt, model, inputHash, content, millis, tokens, cached, validation);
-        }
-
-        void log(LlmCallLog log, String validation) {
-            log.write(sessionId, prompt, model, inputHash, content, millis, tokens, cached, validation);
+        /** Into the call log, with what the caller found when it checked the answer. */
+        void log(String validation) {
+            callLog.write(sessionId, prompt, model, inputHash, content, millis, tokens, cached, validation);
         }
     }
 }

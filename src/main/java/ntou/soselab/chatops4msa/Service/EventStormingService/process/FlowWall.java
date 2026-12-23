@@ -2,6 +2,7 @@ package ntou.soselab.chatops4msa.Service.EventStormingService.process;
 
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader.BoardSnapshot;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Texts;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.*;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -136,9 +137,9 @@ public final class FlowWall {
     }
 
     static String laneName(Step st) {
-        if (st.actor() != null) return clean(st.actor().text);
+        if (st.actor() != null) return Texts.oneLine(st.actor().text);
         if (st.policy() != null) return SYSTEM_LANE;
-        if (st.external() != null) return clean(st.external().text);
+        if (st.external() != null) return Texts.oneLine(st.external().text);
         return NO_LANE;
     }
 
@@ -212,15 +213,6 @@ public final class FlowWall {
     private static Sticky nearestWithin(List<Sticky> candidates, Sticky to, double max) {
         Sticky best = nearest(candidates, to);
         return best != null && dist(best, to) <= max ? best : null;
-    }
-
-    static String clean(String s) {
-        return s == null ? "" : s.replace("\n", " ").trim();
-    }
-
-    static String oneLine(String s, int max) {
-        String t = clean(s);
-        return t.length() <= max ? t : t.substring(0, max - 1) + "…";
     }
 
     private static String quoted(List<String> texts, int max) {

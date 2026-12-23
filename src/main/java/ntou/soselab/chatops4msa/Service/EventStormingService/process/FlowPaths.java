@@ -1,6 +1,7 @@
 package ntou.soselab.chatops4msa.Service.EventStormingService.process;
 
-import ntou.soselab.chatops4msa.Service.EventStormingService.llm.TimelinePlan;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Texts;
+import ntou.soselab.chatops4msa.Service.EventStormingService.llm.PhaseChecks;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.*;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -71,15 +72,15 @@ public final class FlowPaths {
             for (FlowWall.Step st : w.columns().get(col)) {
                 n++;
                 String id = "e" + n;
-                FlowNode a = g.node(id, "ACTION", st.command() != null ? FlowWall.clean(st.command().text) : FlowWall.clean(st.event().text));
+                FlowNode a = g.node(id, "ACTION", st.command() != null ? Texts.oneLine(st.command().text) : Texts.oneLine(st.event().text));
                 a.column = col + 1;
                 a.eventId = st.event().id;
-                a.eventText = FlowWall.clean(st.event().text);
+                a.eventText = Texts.oneLine(st.event().text);
                 a.commandId = st.command() == null ? null : st.command().id;
-                a.policy = st.policy() == null ? null : FlowWall.clean(st.policy().text);
+                a.policy = st.policy() == null ? null : Texts.oneLine(st.policy().text);
                 a.byPosition = st.byPosition();
                 for (Sticky note : st.notes())
-                    a.notes.add((note.type == StickyType.HOTSPOT ? "⚠ " : "看：") + FlowWall.clean(note.text));
+                    a.notes.add((note.type == StickyType.HOTSPOT ? "⚠ " : "看：") + Texts.oneLine(note.text));
                 String role = roles == null ? null : roles.roleOf().get(id);
                 laneOf.put(id, role != null ? new String[]{role, "ACTOR"} : new String[]{FlowWall.laneName(st), FlowWall.laneKind(st)});
                 ids.add(id);
@@ -103,7 +104,7 @@ public final class FlowPaths {
         qs.addAll(p.asked);
         for (String id : order) {
             String text = g.nodes.get(id).eventText;
-            if (!TimelinePlan.branch(text) || !"choice,single".contains(p.kind[colOf.get(id)])) continue;
+            if (!PhaseChecks.branch(text) || !"choice,single".contains(p.kind[colOf.get(id)])) continue;
             if (ENDING.stream().anyMatch(text::contains) && "end".equals(p.then.get(id))) continue;   // ends, as one expects
             FlowQuestion q = new FlowQuestion();
             q.about = id;
@@ -139,7 +140,7 @@ public final class FlowPaths {
                 continue;
             }
             q.options = options;
-            q.text = q.text == null || q.text.isBlank() ? "「" + about.eventText + "」之後接到哪裡？" : FlowWall.oneLine(q.text, 60);
+            q.text = q.text == null || q.text.isBlank() ? "「" + about.eventText + "」之後接到哪裡？" : Texts.oneLine(q.text, 60);
             c.questions.add(q);
         }
         return new Built(c, fixes);
@@ -199,7 +200,7 @@ public final class FlowPaths {
         }
         for (int col = 0; col < cols.size(); col++) {
             List<String> ids = cols.get(col);
-            boolean branchy = ids.stream().anyMatch(id -> TimelinePlan.branch(g.nodes.get(id).eventText));
+            boolean branchy = ids.stream().anyMatch(id -> PhaseChecks.branch(g.nodes.get(id).eventText));
             String kind = ids.size() == 1 ? "single" : branchy ? "choice" : "parallel";
             JSONObject o = byColumn.get(col);
             if (o != null && ids.size() > 1) {
@@ -207,18 +208,18 @@ public final class FlowPaths {
                 if (!KINDS.contains(k)) fixes.add("column " + (col + 1) + ": unknown kind " + k);
                 else if (!"choice".equals(k) && branchy) fixes.add("column " + (col + 1) + ": " + k + " but has branch events, made it a choice");
                 else kind = k;
-                p.question[col] = FlowWall.oneLine(o.optString("question"), 30);
+                p.question[col] = Texts.oneLine(o.optString("question"), 30);
             }
             p.kind[col] = kind;
             if (p.question[col] == null || p.question[col].isBlank()) p.question[col] = "接下來是哪一種？";
             for (String id : ids) {
                 JSONObject e = byEvent.get(id);
-                String guard = e == null ? "" : FlowWall.oneLine(e.optString("guard"), 16);
-                p.guard.put(id, guard.isBlank() ? FlowWall.oneLine(g.nodes.get(id).eventText, 16) : guard);
+                String guard = e == null ? "" : Texts.oneLine(e.optString("guard"), 16);
+                p.guard.put(id, guard.isBlank() ? Texts.oneLine(g.nodes.get(id).eventText, 16) : guard);
                 String then = e == null ? "" : e.optString("then").trim();
                 if (then.isEmpty()) {
                     // without a word from the LLM: a branch ends the flow (and is asked), the rest go on
-                    then = "choice".equals(kind) && TimelinePlan.branch(g.nodes.get(id).eventText) ? "end" : "next";
+                    then = "choice".equals(kind) && PhaseChecks.branch(g.nodes.get(id).eventText) ? "end" : "next";
                 } else if (!"next".equals(then) && !"end".equals(then) && !(g.nodes.containsKey(then) && "ACTION".equals(g.nodes.get(then).kind))) {
                     fixes.add(id + ": unknown then " + then);
                     then = "next";
@@ -231,7 +232,7 @@ public final class FlowPaths {
             // a column every path leaves early would cut the rest of the timeline off
             if (col + 1 < cols.size() && ("single".equals(kind) || "choice".equals(kind))
                     && ids.stream().noneMatch(id -> "next".equals(p.then.get(id)))) {
-                String keep = ids.stream().filter(id -> !TimelinePlan.branch(g.nodes.get(id).eventText)).findFirst().orElse(ids.get(0));
+                String keep = ids.stream().filter(id -> !PhaseChecks.branch(g.nodes.get(id).eventText)).findFirst().orElse(ids.get(0));
                 fixes.add("column " + (col + 1) + ": no way on to the next column, " + keep + " goes on");
                 p.then.put(keep, "next");
             }
@@ -370,7 +371,7 @@ public final class FlowPaths {
             for (FlowNode x : g.nodes.values())
                 if ("DECISION".equals(x.kind))
                     for (FlowEdge e : g.out(x.id))
-                        if (e.guard == null || e.guard.isBlank()) e.guard = FlowWall.oneLine(label(g.nodes.get(e.to)), 16);
+                        if (e.guard == null || e.guard.isBlank()) e.guard = Texts.oneLine(label(g.nodes.get(e.to)), 16);
             if (!changed) break;
         }
     }

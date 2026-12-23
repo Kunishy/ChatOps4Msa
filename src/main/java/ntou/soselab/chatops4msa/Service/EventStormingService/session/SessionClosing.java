@@ -1,7 +1,8 @@
 package ntou.soselab.chatops4msa.Service.EventStormingService.session;
 
-import ntou.soselab.chatops4msa.Service.EventStormingService.bigpicture.PeopleDraft;
-import ntou.soselab.chatops4msa.Service.EventStormingService.design.BoundedContexts;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.ButtonTable;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.HotSpots;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Proposals;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.MiroEditor;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.ButtonResult;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.Press;
@@ -9,10 +10,9 @@ import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormKit;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormMessenger;
 import net.dv8tion.jda.api.interactions.components.buttons.Button;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader.BoardSnapshot;
-import ntou.soselab.chatops4msa.Service.EventStormingService.discord.StormIds;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormIds;
 import ntou.soselab.chatops4msa.Service.EventStormingService.llm.StormLlm;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.*;
-import ntou.soselab.chatops4msa.Service.MiroService.MiroClient;
 
 import java.time.LocalDate;
 import java.util.*;
@@ -34,34 +34,24 @@ public class SessionClosing {
         this.editor = editor;
     }
 
+    void buttons(ButtonTable t) {
+        t.on("oi", this::onOpenItem, (s, b) -> "claim".equals(b.arg(1)) ? "認領待辦" : "接受風險");
+        t.on("riskall", (s, actor, name, b) -> acceptAllRisks(s, actor, name), "全部具名接受風險");
+    }
+
     // ---------------- open items ----------------
 
     /** /storming hotspot add: an open item, also put on the board as a pink sticky when Miro is connected. */
     String hotspotAdd(Session s, String actor, String text, String ownerId, String due) {
         if (!StormKit.takesPart(s, actor)) return "請先 /storming join 再新增 Hot Spot。";
-        OpenItem o = new OpenItem();
-        o.id = StormKit.shortId(6);
-        o.kind = "HOTSPOT";
-        o.text = text;
-        o.ownerId = ownerId;
-        o.due = due;
-        String token = kit.token(s);
-        if (token != null) {
-            try {
-                o.stickyId = editor.create(token, s.boardId, text, "pink");
-            } catch (MiroClient.MiroApiException e) {
-                System.out.println("[Storm] could not add hot spot sticky: " + e.getStatus());
-            }
-        }
-        s.openItems.add(o);
-        kit.store.save(s);
+        OpenItem o = HotSpots.add(kit, editor, s, text, ownerId, due);
         kit.store.log(s.id, actor, "hotspot_add", Map.of("id", o.id, "owner", ownerId == null ? "" : ownerId));
         return "已記錄 Hot Spot #" + o.id + (ownerId == null ? "，還沒有負責人" : "，負責人 <@" + ownerId + ">")
                 + (due == null ? "" : "，期限 " + due) + (o.stickyId == null ? "" : "，也貼到白板上了") + "。";
     }
 
     /** st:{session}:oi:{item}:claim|risk. */
-    ButtonResult onOpenItem(Session s, String actor, String actorName, Press b) {
+    private ButtonResult onOpenItem(Session s, String actor, String actorName, Press b) {
         OpenItem o = s.openItems.stream().filter(x -> x.id.equals(b.arg(0))).findFirst().orElse(null);
         if (o == null) return ButtonResult.reply("找不到這一項。");
         if ("claim".equals(b.arg(1))) {
@@ -79,14 +69,11 @@ public class SessionClosing {
     }
 
     /** [全部具名接受風險]: every unanswered question is closed under one name. */
-    ButtonResult acceptAllRisks(Session s, String actor, String actorName) {
+    private ButtonResult acceptAllRisks(Session s, String actor, String actorName) {
         if (!StormKit.leads(s, actor)) return ButtonResult.reply("只有主持人或領域專家可以接受風險。");
-        List<String> ids = new ArrayList<>();
-        for (Proposal p : s.proposals)
-            if (!p.resolved && !"MODE".equals(p.kind)) {
-                p.resolved = true;
-                ids.add(p.id);
-            }
+        List<Proposal> unanswered = Proposals.unanswered(s);
+        List<String> ids = unanswered.stream().map(p -> p.id).toList();
+        unanswered.forEach(p -> p.resolved = true);
         kit.decide(s, "ACCEPT_RISK", ids, "未回答的提問 " + ids.size() + " 則", null, actor);
         return ButtonResult.done(actorName + " 具名接受 " + ids.size() + " 則未回答的提問");
     }
@@ -114,10 +101,7 @@ public class SessionClosing {
         if (!s.isFacilitator(actor)) return "只有主持人可以結束這場。";
         if (s.step == Step.CLOSED) return "這場已經結束。";
         List<OpenItem> unowned = s.openItems.stream().filter(o -> "OPEN".equals(o.status) && o.ownerId == null).toList();
-        // drafts the bot offered (the timeline, the people) are not questions: nobody has to answer them to close
-        long pending = s.proposals.stream().filter(p -> !p.resolved && !"MODE".equals(p.kind) && !"TIMELINE".equals(p.kind)
-                && !StepRunner.TIMELINE_WAIT.equals(p.kind) && !PeopleDraft.KIND.equals(p.kind)
-                && !BoundedContexts.KIND.equals(p.kind)).count();
+        int pending = Proposals.unanswered(s).size();
         if (!unowned.isEmpty() || pending > 0) {
             for (OpenItem o : unowned)
                 kit.msg.post(s, "未處理：" + o.text + "\n要有人認領，或由主持人／領域專家具名接受風險。",
@@ -146,8 +130,6 @@ public class SessionClosing {
         v.sessionId = s.id;
         v.sessionName = s.name;
         v.stage = s.stage;
-        v.number = kit.store.nextVersionNumber(s.name);
-        v.id = s.name + " v" + v.number;
         v.focus = s.focus;
         v.lockedAt = System.currentTimeMillis();
         if (snap != null) {
@@ -171,7 +153,7 @@ public class SessionClosing {
         } catch (Exception e) {
             System.out.println("[Storm] summary failed: " + e.getClass().getSimpleName());
         }
-        kit.store.save(v);
+        kit.store.saveNew(v);
         MiroEditor.versionCreated(v.id);
         s.versionIds.add(v.id);
         s.step = Step.CLOSED;

@@ -111,7 +111,14 @@ public class StormStore {
                 .max(Comparator.comparingInt(v -> v.number));
     }
 
-    public int nextVersionNumber(String sessionName) {
+    /** A new version, numbered after the earlier ones of that name ("招募 v2"): two sessions never get the same one. */
+    public synchronized void saveNew(Version v) {
+        v.number = nextVersionNumber(v.sessionName);
+        v.id = v.sessionName + " v" + v.number;
+        save(v);
+    }
+
+    private int nextVersionNumber(String sessionName) {
         return versions.values().stream()
                 .filter(v -> sessionName.equals(v.sessionName))
                 .mapToInt(v -> v.number).max().orElse(0) + 1;

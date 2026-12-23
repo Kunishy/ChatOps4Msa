@@ -1,0 +1,429 @@
+{
+ "frames": [
+  {
+   "id": "F0",
+   "title": "流程牆：面試",
+   "x": 2400,
+   "y": 850,
+   "width": 4800,
+   "height": 1700
+  },
+  {
+   "id": "FB",
+   "title": "時間軸 v1",
+   "x": 2400,
+   "y": -1200,
+   "width": 4800,
+   "height": 1000
+  }
+ ],
+ "stickies": [
+  {
+   "id": "e1",
+   "text": "面試已安排",
+   "color": "orange",
+   "x": 600,
+   "y": 600,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "c1",
+   "text": "安排面試",
+   "color": "light_blue",
+   "x": 400,
+   "y": 600,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "a1",
+   "text": "HR",
+   "color": "yellow",
+   "x": 400,
+   "y": 840,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "e2",
+   "text": "面試通知已寄出",
+   "color": "orange",
+   "x": 1200,
+   "y": 600,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "c2",
+   "text": "寄送面試通知",
+   "color": "light_blue",
+   "x": 1000,
+   "y": 600,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "p2",
+   "text": "面試安排好就寄通知",
+   "color": "violet",
+   "x": 800,
+   "y": 600,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "x2",
+   "text": "Email 服務",
+   "color": "light_yellow",
+   "x": 1000,
+   "y": 840,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "e3",
+   "text": "候選人已確認出席",
+   "color": "orange",
+   "x": 1800,
+   "y": 600,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "c3",
+   "text": "確認出席",
+   "color": "light_blue",
+   "x": 1600,
+   "y": 600,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "e4",
+   "text": "面試已改期",
+   "color": "orange",
+   "x": 1800,
+   "y": 822,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "c4",
+   "text": "申請改期",
+   "color": "light_blue",
+   "x": 1600,
+   "y": 822,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "e5",
+   "text": "候選人未出席",
+   "color": "orange",
+   "x": 1800,
+   "y": 1044,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "a3",
+   "text": "候選人",
+   "color": "yellow",
+   "x": 1600,
+   "y": 1280,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "e6",
+   "text": "面試已完成",
+   "color": "orange",
+   "x": 2400,
+   "y": 600,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "c6",
+   "text": "完成面試",
+   "color": "light_blue",
+   "x": 2200,
+   "y": 600,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "a6",
+   "text": "面試官",
+   "color": "yellow",
+   "x": 2200,
+   "y": 840,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "r6",
+   "text": "面試評分表",
+   "color": "green",
+   "x": 2400,
+   "y": 840,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "e7",
+   "text": "面試評分已送出",
+   "color": "orange",
+   "x": 3000,
+   "y": 600,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "c7",
+   "text": "送出評分",
+   "color": "light_blue",
+   "x": 2800,
+   "y": 600,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "a7",
+   "text": "面試官",
+   "color": "yellow",
+   "x": 2800,
+   "y": 840,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "h7",
+   "text": "評分標準還沒統一，每個面試官打分不一樣",
+   "color": "pink",
+   "x": 3000,
+   "y": 360,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "e8",
+   "text": "背景調查已開始",
+   "color": "orange",
+   "x": 3600,
+   "y": 600,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "c8",
+   "text": "開始背景調查",
+   "color": "light_blue",
+   "x": 3400,
+   "y": 600,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "e9",
+   "text": "推薦人已聯絡",
+   "color": "orange",
+   "x": 3600,
+   "y": 822,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "c9",
+   "text": "聯絡推薦人",
+   "color": "light_blue",
+   "x": 3400,
+   "y": 822,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "a8",
+   "text": "HR",
+   "color": "yellow",
+   "x": 3400,
+   "y": 1066,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "e10",
+   "text": "錄取已決定",
+   "color": "orange",
+   "x": 4200,
+   "y": 600,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "c10",
+   "text": "做出錄取決定",
+   "color": "light_blue",
+   "x": 4000,
+   "y": 600,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "a10",
+   "text": "用人主管",
+   "color": "yellow",
+   "x": 4000,
+   "y": 360,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "e11",
+   "text": "候選人未錄取",
+   "color": "orange",
+   "x": 4200,
+   "y": 822,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "c11",
+   "text": "寄送未錄取通知",
+   "color": "light_blue",
+   "x": 4000,
+   "y": 822,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "p11",
+   "text": "決定不錄取就寄通知",
+   "color": "violet",
+   "x": 3800,
+   "y": 822,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "c99",
+   "text": "安排第二輪面試",
+   "color": "light_blue",
+   "x": 2700,
+   "y": 1300,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "b1",
+   "text": "職缺已建立",
+   "color": "orange",
+   "x": 400,
+   "y": 400,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "FB"
+  },
+  {
+   "id": "b2",
+   "text": "履歷已投遞",
+   "color": "orange",
+   "x": 700,
+   "y": 400,
+   "width": 160,
+   "height": 182,
+   "parentFrameId": "FB"
+  }
+ ],
+ "links": [
+  {
+   "id": "L1",
+   "fromId": "c1",
+   "toId": "e1"
+  },
+  {
+   "id": "L2",
+   "fromId": "a1",
+   "toId": "c1"
+  },
+  {
+   "id": "L3",
+   "fromId": "c4",
+   "toId": "e4"
+  },
+  {
+   "id": "L4",
+   "fromId": "a3",
+   "toId": "c3"
+  },
+  {
+   "id": "L5",
+   "fromId": "a3",
+   "toId": "c4"
+  },
+  {
+   "id": "L6",
+   "fromId": "c6",
+   "toId": "e6"
+  },
+  {
+   "id": "L7",
+   "fromId": "a6",
+   "toId": "c6"
+  },
+  {
+   "id": "L8",
+   "fromId": "a8",
+   "toId": "c8"
+  },
+  {
+   "id": "L9",
+   "fromId": "a8",
+   "toId": "c9"
+  },
+  {
+   "id": "L10",
+   "fromId": "c10",
+   "toId": "e10"
+  },
+  {
+   "id": "L11",
+   "fromId": "a10",
+   "toId": "c10"
+  }
+ ]
+}

@@ -1,0 +1,205 @@
+[
+ {
+  "answer": {"route": "NAVIGATE"},
+  "about": "[角色] 你是 Discord bot 的私訊分流員。使用者私訊 bot 一則訊息，請判斷要交給哪個功能處理。 [功能] NAVIGATE：問自己參加的 Eve\u2026",
+  "id": "5f5316f7e1bac87e"
+ },
+ {
+  "answer": {"route": "NAVIGATE"},
+  "about": "[角色] 你是 Discord bot 的私訊分流員。使用者私訊 bot 一則訊息，請判斷要交給哪個功能處理。 [功能] NAVIGATE：問自己參加的 Eve\u2026",
+  "id": "bd13b5dafaa3cc93"
+ },
+ {
+  "answer": {"route": "NAVIGATE"},
+  "about": "[角色] 你是 Discord bot 的私訊分流員。使用者私訊 bot 一則訊息，請判斷要交給哪個功能處理。 [功能] NAVIGATE：問自己參加的 Eve\u2026",
+  "id": "d4064ebad834f3e4"
+ },
+ {
+  "answer": {"route": "NAVIGATE"},
+  "about": "[角色] 你是 Discord bot 的私訊分流員。使用者私訊 bot 一則訊息，請判斷要交給哪個功能處理。 [功能] NAVIGATE：問自己參加的 Eve\u2026",
+  "id": "85c97849f7ff520b"
+ },
+ {
+  "answer": {"route": "ASK"},
+  "about": "[角色] 你是 Discord bot 的私訊分流員。使用者私訊 bot 一則訊息，請判斷要交給哪個功能處理。 [功能] NAVIGATE：問自己參加的 Eve\u2026",
+  "id": "03397ebae2c73fd7"
+ },
+ {
+  "answer": {"route": "ASK"},
+  "about": "[角色] 你是 Discord bot 的私訊分流員。使用者私訊 bot 一則訊息，請判斷要交給哪個功能處理。 [功能] NAVIGATE：問自己參加的 Eve\u2026",
+  "id": "dd5557ba80c000b9"
+ },
+ {
+  "answer": {"route": "ASK"},
+  "about": "[角色] 你是 Discord bot 的私訊分流員。使用者私訊 bot 一則訊息，請判斷要交給哪個功能處理。 [功能] NAVIGATE：問自己參加的 Eve\u2026",
+  "id": "8308aa2329729f57"
+ },
+ {
+  "answer": {"route": "ASK"},
+  "about": "[角色] 你是 Discord bot 的私訊分流員。使用者私訊 bot 一則訊息，請判斷要交給哪個功能處理。 [功能] NAVIGATE：問自己參加的 Eve\u2026",
+  "id": "3ad166781cb2e989"
+ },
+ {
+  "answer": {"route": "ASK"},
+  "about": "[角色] 你是 Discord bot 的私訊分流員。使用者私訊 bot 一則訊息，請判斷要交給哪個功能處理。 [功能] NAVIGATE：問自己參加的 Eve\u2026",
+  "id": "bae2833ec75188c3"
+ },
+ {
+  "answer": {"route": "CONCERN"},
+  "about": "[角色] 你是 Discord bot 的私訊分流員。使用者私訊 bot 一則訊息，請判斷要交給哪個功能處理。 [功能] NAVIGATE：問自己參加的 Eve\u2026",
+  "id": "faeb6265acb39d1c"
+ },
+ {
+  "answer": {"route": "CONCERN"},
+  "about": "[角色] 你是 Discord bot 的私訊分流員。使用者私訊 bot 一則訊息，請判斷要交給哪個功能處理。 [功能] NAVIGATE：問自己參加的 Eve\u2026",
+  "id": "f7aded818018082a"
+ },
+ {
+  "answer": {"route": "CONCERN"},
+  "about": "[角色] 你是 Discord bot 的私訊分流員。使用者私訊 bot 一則訊息，請判斷要交給哪個功能處理。 [功能] NAVIGATE：問自己參加的 Eve\u2026",
+  "id": "46eb7a72f4c28afb"
+ },
+ {
+  "answer": {"route": "CHATOPS"},
+  "about": "[角色] 你是 Discord bot 的私訊分流員。使用者私訊 bot 一則訊息，請判斷要交給哪個功能處理。 [功能] NAVIGATE：問自己參加的 Eve\u2026",
+  "id": "1de9abc8f58c0ff5"
+ },
+ {
+  "answer": {"route": "CHATOPS"},
+  "about": "[角色] 你是 Discord bot 的私訊分流員。使用者私訊 bot 一則訊息，請判斷要交給哪個功能處理。 [功能] NAVIGATE：問自己參加的 Eve\u2026",
+  "id": "596310855e48379e"
+ },
+ {
+  "answer": {"route": "NAVIGATE"},
+  "about": "[角色] 你是 Discord bot 的私訊分流員。使用者私訊 bot 一則訊息，請判斷要交給哪個功能處理。 [功能] NAVIGATE：問自己參加的 Eve\u2026",
+  "id": "1b5eed5170bfd9ec"
+ },
+ {
+  "answer": {"route": "CHATOPS"},
+  "about": "[角色] 你是 Discord bot 的私訊分流員。使用者私訊 bot 一則訊息，請判斷要交給哪個功能處理。 [功能] NAVIGATE：問自己參加的 Eve\u2026",
+  "id": "d29b1ca7c0bd76e8"
+ },
+ {
+  "answer": {"route": "CHATOPS"},
+  "about": "[角色] 你是 Discord bot 的私訊分流員。使用者私訊 bot 一則訊息，請判斷要交給哪個功能處理。 [功能] NAVIGATE：問自己參加的 Eve\u2026",
+  "id": "dd5bd3f36ed92611"
+ },
+ {
+  "answer": {"route": "CHATOPS"},
+  "about": "[角色] 你是 Discord bot 的私訊分流員。使用者私訊 bot 一則訊息，請判斷要交給哪個功能處理。 [功能] NAVIGATE：問自己參加的 Eve\u2026",
+  "id": "a99d8a016ae19e33"
+ },
+ {
+  "answer": {"route": "NAVIGATE"},
+  "about": "[角色] 你是 Discord bot 的私訊分流員。使用者私訊 bot 一則訊息，請判斷要交給哪個功能處理。 [功能] NAVIGATE：問自己參加的 Eve\u2026",
+  "id": "7f6f3580855f5f7a"
+ },
+ {
+  "answer": {"route": "OTHER"},
+  "about": "[角色] 你是 Discord bot 的私訊分流員。使用者私訊 bot 一則訊息，請判斷要交給哪個功能處理。 [功能] NAVIGATE：問自己參加的 Eve\u2026",
+  "id": "e2c4d40c83576263"
+ },
+ {
+  "answer": {"route": "OTHER"},
+  "about": "[角色] 你是 Discord bot 的私訊分流員。使用者私訊 bot 一則訊息，請判斷要交給哪個功能處理。 [功能] NAVIGATE：問自己參加的 Eve\u2026",
+  "id": "7b013401affc625c"
+ },
+ {
+  "answer": {"route": "NAVIGATE"},
+  "about": "[角色] 你是 Discord bot 的私訊分流員。使用者私訊 bot 一則訊息，請判斷要交給哪個功能處理。 [功能] NAVIGATE：問自己參加的 Eve\u2026",
+  "id": "55f63ddd5b02c01c"
+ },
+ {
+  "answer": {"route": "ASK"},
+  "about": "[角色] 你是 Discord bot 的私訊分流員。使用者私訊 bot 一則訊息，請判斷要交給哪個功能處理。 [功能] NAVIGATE：問自己參加的 Eve\u2026",
+  "id": "f3400f6afbd37396"
+ },
+ {
+  "answer": {"answer": "Hot Spot 是會議中大家覺得有疑問或需要討論的重點問題。寫法通常是簡短描述問題或不確定的地方，例如「背景調查要在發 offer 前還是後」。・用問句或關鍵詞表達困惑・放在白板上讓大家注意・方便後續討論和決策"},
+  "about": "[角色] 你是 EventStorming 的私下助教。參與者私訊問你問題，只有他看得到你的回答。 [規則] 1. 用繁體中文，口語、簡短：最多 6 句；需要條\u2026",
+  "id": "2c14e630717ebe3c"
+ },
+ {
+  "answer": {"answer": "事件寫成過去式是因為它代表已經發生的事實，這樣可以清楚描述系統或流程中真實發生的動作。・用過去式幫助大家聚焦在已完成的行為，避免混淆未來計畫或假設。・例如「面試已完成」表示這件事已經發生，方便後續分析和決策。"},
+  "about": "[角色] 你是 EventStorming 的私下助教。參與者私訊問你問題，只有他看得到你的回答。 [規則] 1. 用繁體中文，口語、簡短：最多 6 句；需要條\u2026",
+  "id": "84cd888fa676315c"
+ },
+ {
+  "answer": {"answer": "白板上有幾個跟背景調查有關的事件：・背景調查已啟動・背景調查已完成・背景調查沒過怎麼辦"},
+  "about": "[角色] 你是 EventStorming 的私下助教。參與者私訊問你問題，只有他看得到你的回答。 [規則] 1. 用繁體中文，口語、簡短：最多 6 句；需要條\u2026",
+  "id": "5787d2fd936cff77"
+ },
+ {
+  "answer": {"answer": "白板上有提到「薪資已重新議價」和「薪資已核定」，這代表有薪資談判的相關事件。"},
+  "about": "[角色] 你是 EventStorming 的私下助教。參與者私訊問你問題，只有他看得到你的回答。 [規則] 1. 用繁體中文，口語、簡短：最多 6 句；需要條\u2026",
+  "id": "66db034cb213a3f2"
+ },
+ {
+  "answer": {"answer": "・「處理一下」太模糊，建議改成具體行動或事件名稱\n・例如「背景調查啟動」或「面試邀請發送」\n・這樣方便大家理解流程和排時間軸\n・可以先問主持人或團隊，確認具體內容再改"},
+  "about": "[角色] 你是 EventStorming 的私下助教。參與者私訊問你問題，只有他看得到你的回答。 [規則] 1. 用繁體中文，口語、簡短：最多 6 句；需要條\u2026",
+  "id": "1ece096e7080830a"
+ },
+ {
+  "answer": {"answer": "・「面試已安排」通常指面試已經排定，但時間可能還沒最終確認。・「面試時間已確認」表示時間已經確定且雙方都知道。・兩者意義不同，建議保留「面試已安排」表示流程進度，用「面試時間已確認」標示時間確定。・如果要刪，先討論哪個對流程更重要，再在討論串提出或私訊我匿名反映。"},
+  "about": "[角色] 你是 EventStorming 的私下助教。參與者私訊問你問題，只有他看得到你的回答。 [規則] 1. 用繁體中文，口語、簡短：最多 6 句；需要條\u2026",
+  "id": "66acdd468cb59906"
+ },
+ {
+  "answer": {"answer": "白板上目前沒有看到其他人私下回答的內容。"},
+  "about": "[角色] 你是 EventStorming 的私下助教。參與者私訊問你問題，只有他看得到你的回答。 [規則] 1. 用繁體中文，口語、簡短：最多 6 句；需要條\u2026",
+  "id": "9b7b1a9aff89fe83"
+ },
+ {
+  "answer": {"answer": "Aggregate 是 DDD（領域驅動設計）裡的概念，代表一組相關物件的集合，由一個根實體（Aggregate Root）負責維護整體一致性。它確保外部只能透過根實體來操作內部物件，避免資料不一致。EventStorming 裡會用 Aggregate 來幫助理解系統邊界和一致性規則。"},
+  "about": "[角色] 你是 EventStorming 的私下助教。參與者私訊問你問題，只有他看得到你的回答。 [規則] 1. 用繁體中文，口語、簡短：最多 6 句；需要條\u2026",
+  "id": "a9199a4c80451bd8"
+ },
+ {
+  "answer": {
+   "hotspot": "面試評分標準由誰決定還不清楚",
+   "ask": ""
+  },
+  "about": "[角色] 你幫 EventStorming 的參與者，把他想私下提出的疑慮改寫成一張可以不具名貼出的 Hot Spot（白板上粉紅色的便利貼，標記有疑問、有爭議\u2026",
+  "id": "a0fbb4c1e1e0e784"
+ },
+ {
+  "answer": {
+   "hotspot": "背景調查應該在發 offer 之前進行，現在流程順序不清楚",
+   "ask": ""
+  },
+  "about": "[角色] 你幫 EventStorming 的參與者，把他想私下提出的疑慮改寫成一張可以不具名貼出的 Hot Spot（白板上粉紅色的便利貼，標記有疑問、有爭議\u2026",
+  "id": "4c1acdd438018b0a"
+ },
+ {
+  "answer": {
+   "hotspot": "HR 和用人主管對錄取標準是否一致還不清楚",
+   "ask": ""
+  },
+  "about": "[角色] 你幫 EventStorming 的參與者，把他想私下提出的疑慮改寫成一張可以不具名貼出的 Hot Spot（白板上粉紅色的便利貼，標記有疑問、有爭議\u2026",
+  "id": "4ebd87a7b781362d"
+ },
+ {
+  "answer": {
+   "hotspot": "小華寫的便利貼內容不清楚，需進一步說明",
+   "ask": ""
+  },
+  "about": "[角色] 你幫 EventStorming 的參與者，把他想私下提出的疑慮改寫成一張可以不具名貼出的 Hot Spot（白板上粉紅色的便利貼，標記有疑問、有爭議\u2026",
+  "id": "6b4461b2d68dce0e"
+ },
+ {
+  "answer": {
+   "hotspot": "",
+   "ask": "請說出您想提問的內容。"
+  },
+  "about": "[角色] 你幫 EventStorming 的參與者，把他想私下提出的疑慮改寫成一張可以不具名貼出的 Hot Spot（白板上粉紅色的便利貼，標記有疑問、有爭議\u2026",
+  "id": "9d466cce39e93d97"
+ },
+ {
+  "answer": {
+   "hotspot": "用人需求提出後的流程細節還不清楚",
+   "ask": ""
+  },
+  "about": "[角色] 你幫 EventStorming 的參與者，把他想私下提出的疑慮改寫成一張可以不具名貼出的 Hot Spot（白板上粉紅色的便利貼，標記有疑問、有爭議\u2026",
+  "id": "14ae1949e967d7ad"
+ }
+]

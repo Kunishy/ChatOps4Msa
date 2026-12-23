@@ -4,7 +4,8 @@ import java.util.*;
 import net.dv8tion.jda.api.interactions.components.ActionRow;
 import net.dv8tion.jda.api.interactions.components.buttons.Button;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormKit;
-import ntou.soselab.chatops4msa.Service.EventStormingService.discord.StormIds;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormIds;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Texts;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.*;
 
 /**
@@ -182,9 +183,9 @@ public final class FlowText {
     static String optionText(FlowChart c, FlowQuestion q, String to) {
         if ("end".equals(to)) return "流程結束";
         FlowNode t = FlowPaths.node(c, to), about = FlowPaths.node(c, q.about);
-        if ("DECISION".equals(t.kind)) return "往下到「" + FlowWall.oneLine(t.text, 12) + "」";
+        if ("DECISION".equals(t.kind)) return "往下到「" + Texts.oneLine(t.text, 12) + "」";
         if ("FORK".equals(t.kind)) return "往下到同時進行的那一段";
-        return (t.column < about.column ? "回到「" : "接到「") + FlowWall.oneLine(t.text, 12) + "」";
+        return (t.column < about.column ? "回到「" : "接到「") + Texts.oneLine(t.text, 12) + "」";
     }
 
     /**

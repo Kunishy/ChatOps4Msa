@@ -2,7 +2,10 @@ package ntou.soselab.chatops4msa.Service.EventStormingService.chat;
 
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.MiroEditor;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.ButtonResult;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.ButtonTable;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.HotSpots;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.Press;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.SessionLocks;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormKit;
 import ntou.soselab.chatops4msa.Service.EventStormingService.session.SessionSetup;
 import ntou.soselab.chatops4msa.Service.EventStormingService.session.StepGuide;
@@ -11,11 +14,10 @@ import ntou.soselab.chatops4msa.Service.EventStormingService.session.StormOpenin
 import net.dv8tion.jda.api.interactions.components.buttons.Button;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader.BoardSnapshot;
 import ntou.soselab.chatops4msa.Service.EventStormingService.check.StormRules;
-import ntou.soselab.chatops4msa.Service.EventStormingService.discord.StormIds;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormIds;
 import ntou.soselab.chatops4msa.Service.EventStormingService.llm.PrivateChatLlm;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.*;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormTemplate;
-import ntou.soselab.chatops4msa.Service.MiroService.MiroClient;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -46,15 +48,19 @@ public class PrivateChat {
     private final StormKit kit;
     private final PrivateChatLlm llm;
     private final MiroEditor editor;
-    private final Object lock;
+    private final SessionLocks locks;
     private final Map<String, Draft> drafts = new ConcurrentHashMap<>();
 
-    /** lock: the StormingService, held while reading or changing a session; never held during LLM or Miro calls. */
-    public PrivateChat(StormKit kit, PrivateChatLlm llm, MiroEditor editor, Object lock) {
+    /** locks: a session is held while it is read or changed; not while the LLM answers or the board is read. */
+    public PrivateChat(StormKit kit, PrivateChatLlm llm, MiroEditor editor, SessionLocks locks) {
         this.kit = kit;
         this.llm = llm;
         this.editor = editor;
-        this.lock = lock;
+        this.locks = locks;
+    }
+
+    public void buttons(ButtonTable t) {
+        t.on("anon", this::onAnon, (s, b) -> "post".equals(b.arg(1)) ? "不具名的 Hot Spot" : "不貼不具名的 Hot Spot");
     }
 
     /** Open sessions this person joined or runs, newest first. */
@@ -68,11 +74,15 @@ public class PrivateChat {
 
     // ---------------- 會議導航 ----------------
 
-    /** Where the person's newest open session is and what waits for them. Call with the lock held. */
+    /** Where the person's newest open session is and what waits for them. */
     public String status(String discordId) {
         List<Session> mine = sessionsOf(kit.store.active(), discordId);
         if (mine.isEmpty()) return NOT_IN_SESSION;
         Session s = mine.get(0);
+        return locks.with(s.id, () -> statusOf(kit.fresh(s), discordId, mine));
+    }
+
+    private String statusOf(Session s, String discordId, List<Session> mine) {
         kit.store.log(s.id, null, "dm_status", Map.of());
         List<Step> steps = Step.stepsOf(s.stage);
         StringBuilder sb = new StringBuilder("**").append(s.name).append("**（").append(StormOpening.stageLabel(s.stage)).append("）");
@@ -122,14 +132,10 @@ public class PrivateChat {
 
     /** A private answer, grounded in the person's newest open session and its board when there is one. */
     public ChatReply answer(String discordId, String question) {
-        Session live;
-        String session;
-        synchronized (lock) {
-            List<Session> mine = sessionsOf(kit.store.active(), discordId);
-            live = mine.isEmpty() ? null : mine.get(0);
-            session = live == null ? "" : sessionJson(live, discordId);
-            if (live != null) kit.store.log(live.id, null, "dm_ask", Map.of());
-        }
+        List<Session> mine = sessionsOf(kit.store.active(), discordId);
+        Session live = mine.isEmpty() ? null : mine.get(0);
+        String session = live == null ? "" : locks.with(live.id, () -> sessionJson(kit.fresh(live), discordId));
+        if (live != null) kit.store.log(live.id, null, "dm_ask", Map.of());
         String wall = "";
         if (live != null && StormTemplate.of(live).readsBoard) {
             BoardSnapshot snap = kit.readQuiet(live);
@@ -187,24 +193,17 @@ public class PrivateChat {
 
     /** A draft Hot Spot for the concern, with [不具名貼出] [不要貼]; nothing is posted until the person presses. */
     public ChatReply concern(String discordId, String text) {
-        Session live;
-        List<String> names;
-        synchronized (lock) {
-            List<Session> mine = sessionsOf(kit.store.active(), discordId);
-            if (mine.isEmpty()) return ChatReply.of(NOT_IN_SESSION);
-            live = mine.get(0);
-            if (!StormKit.takesPart(live, discordId))
-                return ChatReply.of("你在「" + live.name + "」是觀察者，不能提出 Hot Spot。");
-            names = namesIn(live);
-        }
+        List<Session> mine = sessionsOf(kit.store.active(), discordId);
+        if (mine.isEmpty()) return ChatReply.of(NOT_IN_SESSION);
+        Session live = mine.get(0);
+        if (!StormKit.takesPart(live, discordId))
+            return ChatReply.of("你在「" + live.name + "」是觀察者，不能提出 Hot Spot。");
+        List<String> names = locks.with(live.id, () -> namesIn(kit.fresh(live)));
         PrivateChatLlm.Concern c = llm.draftConcern(live.id, live.focus, text);
         if (c == null) return ChatReply.of("我現在沒辦法整理這段話，請稍後再試一次。");
         if (c.hotspot().isEmpty())
             return ChatReply.of(c.ask().isEmpty() ? "想提出什麼疑問？直接打給我，我幫你整理成不具名的 Hot Spot。" : c.ask());
-        Draft d;
-        synchronized (lock) {
-            d = keep(live.id, c.hotspot(), discordId);
-        }
+        Draft d = keep(live.id, c.hotspot(), discordId);
         StringBuilder sb = new StringBuilder("我會這樣不具名貼到「").append(live.name).append("」的討論串")
                 .append(kit.token(live) == null ? "" : "，也在白板貼一張粉紅色 Hot Spot").append("：\n> ").append(c.hotspot());
         List<String> leaked = names.stream().filter(n -> c.hotspot().contains(n)).toList();
@@ -216,31 +215,15 @@ public class PrivateChat {
                 Button.secondary(StormIds.button(live, "anon", d.id(), "drop"), "不要貼")));
     }
 
-    /** st:{session}:anon:{draft}:post|drop, pressed in the private message. Runs with the lock held. */
-    public ButtonResult onAnon(Session s, String actor, Press b) {
+    /** st:{session}:anon:{draft}:post|drop, pressed in the private message. */
+    private ButtonResult onAnon(Session s, String actor, String actorName, Press b) {
         Draft d = drafts.get(b.arg(0));
         if (d == null || !d.sessionId().equals(s.id) || !d.ownerId().equals(actor))
             return ButtonResult.expired("這份草稿已經失效（可能已經處理過，或 bot 重新啟動過），要提出的話請再傳一次。");
         drafts.remove(d.id());
         if (!"post".equals(b.arg(1))) return ButtonResult.done("沒有貼出");
 
-        OpenItem o = new OpenItem();
-        o.id = StormKit.shortId(6);
-        o.kind = "HOTSPOT";
-        o.text = d.text();
-        String token = kit.token(s);
-        if (token != null) {
-            try {
-                o.stickyId = editor.create(token, s.boardId, d.text(), "pink");
-            } catch (MiroClient.MiroApiException e) {
-                System.out.println("[Storm] could not add hot spot sticky: " + e.getStatus());
-            } catch (RuntimeException e) {
-                // Miro unreachable: the Hot Spot is still recorded and posted in the thread
-                System.out.println("[Storm] could not add hot spot sticky: " + e.getClass().getSimpleName());
-            }
-        }
-        s.openItems.add(o);
-        kit.store.save(s);
+        OpenItem o = HotSpots.add(kit, editor, s, d.text(), null, null);
         kit.store.log(s.id, null, "hotspot_anonymous", Map.of("id", o.id));
         kit.msg.post(s, "有人私下提出一個 Hot Spot（不具名）：「" + d.text() + "」" + (o.stickyId == null ? "" : "，也貼到白板上了")
                 + "。收尾時會請大家認領或接受風險。");

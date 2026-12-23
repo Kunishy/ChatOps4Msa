@@ -1,0 +1,97 @@
+[
+ {
+  "answer": {
+   "excludes": [
+    "職缺建立",
+    "履歷投遞",
+    "背景調查",
+    "錄取決定"
+   ],
+   "start": "面試已安排",
+   "focus": "招募：面試這一段",
+   "end": "面試評分已送出",
+   "includes": [
+    "面試通知寄出",
+    "候選人確認出席",
+    "面試進行",
+    "面試評分"
+   ]
+  },
+  "about": "[角色] 你是 EventStorming Process Modelling 的助手。這場要拉近一段流程畫細，開始前大家要先說好範圍。你要依主軸先起草一版範圍\u2026",
+  "id": "063643de53a6df54"
+ },
+ {
+  "answer": {
+   "unsure": [{
+    "question": "面試改期後是重新安排面試，還是直接取消？",
+    "about": "e4",
+    "options": [
+     "e1",
+     "end"
+    ]
+   }],
+   "columns": [
+    {
+     "question": "候選人狀態為何？",
+     "kind": "choice",
+     "column": 3
+    },
+    {
+     "kind": "parallel",
+     "column": 6
+    },
+    {
+     "question": "錄取結果是？",
+     "kind": "choice",
+     "column": 7
+    }
+   ],
+   "events": [
+    {
+     "guard": "確認出席",
+     "id": "e3",
+     "then": "next"
+    },
+    {
+     "guard": "改期",
+     "id": "e4",
+     "then": "e1"
+    },
+    {
+     "guard": "未出席",
+     "id": "e5",
+     "then": "end"
+    },
+    {
+     "id": "e8",
+     "then": "next"
+    },
+    {
+     "id": "e9",
+     "then": "next"
+    },
+    {
+     "guard": "錄取",
+     "id": "e10",
+     "then": "next"
+    },
+    {
+     "guard": "未錄取",
+     "id": "e11",
+     "then": "end"
+    }
+   ]
+  },
+  "about": "[角色] 你是 Process Modelling 階段的流程圖助手。白板上已經有一面事件牆：事件（橙色）依時間由左到右排成一欄一欄，這個順序是大家在 Big \u2026",
+  "id": "43528a85352ce3f5"
+ },
+ {
+  "answer": {
+   "summary": "本次討論聚焦於招募流程中的面試階段。討論中未出現具體決定或名詞定義。",
+   "termCandidates": [],
+   "decisionCandidates": []
+  },
+  "about": "[角色] 你是會議紀錄助手。請把這場 EventStorming 討論串整理成摘要，並列出「可能是決定」與「可能是名詞定義」的句子，讓人確認後才記下。 [規則]\u2026",
+  "id": "d6d8108ab37ae1e9"
+ }
+]

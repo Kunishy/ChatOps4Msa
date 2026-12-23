@@ -3,11 +3,15 @@ package ntou.soselab.chatops4msa.Service.EventStormingService.bigpicture;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader.BoardSnapshot;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.MiroEditor;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Answer;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.ButtonResult;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.ButtonTable;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.Press;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Proposals;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.SpeechGate;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormKit;
-import ntou.soselab.chatops4msa.Service.EventStormingService.discord.StormIds;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormIds;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Suggestion;
 import ntou.soselab.chatops4msa.Service.EventStormingService.llm.StormLlm;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.*;
 import ntou.soselab.chatops4msa.Service.MiroService.MiroClient;
@@ -23,8 +27,6 @@ import java.util.*;
  */
 public class PeopleDraft {
 
-    public static final String KIND = "PEOPLE";
-
     private final StormKit kit;
     private final StormLlm llm;
     private final MiroEditor editor;
@@ -35,32 +37,40 @@ public class PeopleDraft {
         this.editor = editor;
     }
 
+    public void buttons(ButtonTable t) {
+        t.on("pp", this::onButton, (s, b) -> "skip".equals(b.arg(1)) ? "人員我們自己貼" : "把人員和外部系統貼到白板")
+                .form("edit", (s, actor, b) -> Suggestion.form(s, actor, "例如：面試是面試官安排的，不是 HR；履歷是從 104 人力銀行進來的。"),
+                        this::onSuggestion, "給 AI 的人員修改建議");
+    }
+
     /** Entering 人員與外部系統. */
     public void propose(Session s) {
         if (!SpeechGate.allow(s, SpeechGate.Kind.PEOPLE_DRAFT)) return;
         BoardSnapshot snap = kit.read(s);
         if (snap == null) return;
         if (!snap.ofType(StickyType.EVENT).isEmpty()) kit.msg.post(s, "猜人員和外部系統中（約半分鐘）…");
-        String r = draft(s, snap, null, null, null);
-        if (r != null) kit.msg.post(s, r);
+        Answer r = draft(s, snap, null, null);
+        if (!r.done()) kit.msg.post(s, r.text());
     }
 
-    /** Posts a new draft (an older open one is replaced); null when posted, else what to say instead. */
-    private String draft(Session s, BoardSnapshot snap, PeoplePlan.Draft current, String suggestion, String header) {
+    /** Posts a new draft (an older open one is replaced). current and suggestion: null the first time. */
+    private Answer draft(Session s, BoardSnapshot snap, PeoplePlan.Draft current, Suggestion suggestion) {
         PeoplePlan.Input in = PeoplePlan.input(snap.stickies(), s.timeline);
-        if (in.events().isEmpty()) return "白板上還沒有事件。";
-        JSONObject out = llm.draftPeople(s, in.eventsJson(), in.people(), in.systems(), current == null ? "" : PeoplePlan.llmCurrent(current, in),
-                suggestion == null ? "" : suggestion, json -> PeoplePlan.check(json, in));
+        if (in.events().isEmpty()) return Answer.no("白板上還沒有事件。");
+        JSONObject out = llm.draft(s, "draft_people", Map.of("events", in.eventsJson(), "people", String.join("、", in.people()),
+                "systems", String.join("、", in.systems()), "current", current == null ? "" : PeoplePlan.llmCurrent(current, in),
+                "suggestion", Suggestion.textOf(suggestion)), json -> PeoplePlan.check(json, in));
         PeoplePlan.Draft d = PeoplePlan.read(out, in);
-        if (d == null) return "AI 這次沒有起草出來。可以自己在事件下方貼人員（黃）和外部系統（淺黃）。";
-        s.proposals.stream().filter(x -> KIND.equals(x.kind) && !x.resolved).forEach(x -> x.resolved = true);
-        String top = header == null ? "" : header + "\n";
+        if (d == null) return Answer.no("AI 這次沒有起草出來。可以自己在事件下方貼人員（黃）和外部系統（淺黃）。");
+        Proposals.settle(s, Proposals.PEOPLE);
+        String top = suggestion == null ? "" : suggestion.header("") + "\n";
+        Answer done = Answer.done("人員和外部系統的草稿在討論串。");
         if (d.rows().isEmpty()) {
             kit.store.save(s);
             kit.msg.post(s, top + "AI 看過了，每個事件旁邊的人員和外部系統都有了，沒有要補的。");
-            return null;
+            return done;
         }
-        Proposal p = kit.proposal(s, KIND, null, d.eventIds(), d.toJson(), 0);
+        Proposal p = kit.proposal(s, Proposals.PEOPLE, null, d.eventIds(), d.toJson(), 0);
         p.messageId = "posted";
         kit.store.save(s);
         Map<String, Sticky> byId = StormKit.byId(snap);
@@ -73,13 +83,13 @@ public class PeopleDraft {
                 Button.secondary(StormIds.button(s, "pp", p.id, "skip"), "我們自己貼")));
         kit.store.log(s.id, "bot", "people_draft", Map.of("proposal", p.id, "rows", d.rows().size(),
                 "people", d.people().size(), "systems", d.systems().size(), "suggested", suggestion != null));
-        return null;
+        return done;
     }
 
-    /** st:{session}:pp:{proposal}:apply | skip ([提出修改] opens a form first, see {@link #onSuggestion}). */
-    public ButtonResult onButton(Session s, String actor, Press b) {
-        Proposal p = open(s, b.arg(0));
-        if (p == null) return ButtonResult.reply("這一版已經處理過了（或有更新的版本）。");
+    /** st:{session}:pp:{proposal}:apply | skip. */
+    private ButtonResult onButton(Session s, String actor, String actorName, Press b) {
+        Proposal p = Proposals.open(s, Proposals.PEOPLE, b.arg(0));
+        if (p == null) return ButtonResult.reply(Suggestion.GONE);
         if (!s.isFacilitator(actor)) return ButtonResult.reply("由主持人決定要不要貼到白板；想改的話按［提出修改］。");
         if ("skip".equals(b.arg(1))) {
             p.resolved = true;
@@ -89,19 +99,14 @@ public class PeopleDraft {
         return apply(s, p, actor);
     }
 
-    /** The [提出修改] form: the AI redoes the draft with what was written. Anyone who joined may suggest. */
-    public String onSuggestion(Session s, String actor, String actorName, String proposalId, String text) {
-        if (!StormKit.takesPart(s, actor)) return "請先 /storming join 再提出修改。";
-        Proposal p = open(s, proposalId);
-        if (p == null) return "這一版已經處理過了（或有更新的版本）。";
-        String t = text == null ? "" : text.trim();
-        if (t.isEmpty()) return "沒有寫要改什麼。";
-        BoardSnapshot snap = kit.read(s);
-        if (snap == null) return "讀不到白板。";
-        kit.decide(s, "PEOPLE_SUGGEST", List.of(), StormKit.truncate(t, 200), null, actor);
-        String r = draft(s, snap, PeoplePlan.Draft.fromJson(p.text), t,
-                "→ " + actorName + " 建議：「" + StormKit.truncate(t, 100) + "」。AI 改好的版本：");
-        return r == null ? "已照你的建議改好，新的版本在討論串。" : r;
+    private ButtonResult onSuggestion(Session s, String actor, String actorName, Press b, String text) {
+        Proposal p = Proposals.open(s, Proposals.PEOPLE, b.arg(0));
+        return Suggestion.take(s, actor, actorName, text, p != null, suggestion -> {
+            BoardSnapshot snap = kit.read(s);
+            if (snap == null) return Answer.no("讀不到白板。");
+            kit.decide(s, "PEOPLE_SUGGEST", List.of(), suggestion.kept(), null, actor);
+            return draft(s, snap, PeoplePlan.Draft.fromJson(p.text), suggestion);
+        });
     }
 
     /**
@@ -127,14 +132,10 @@ public class PeopleDraft {
         }
         int people = 0, systems = 0, failed = 0;
         for (PeoplePlan.New n : place.stickies()) {
-            try {
-                String id = editor.createInFrame(token, s.boardId, n.frameId(), n.text(), n.color(), n.x(), n.y(), n.width());
-                if (id == null) failed++;
-                else if (n.person()) people++;
-                else systems++;
-            } catch (MiroClient.MiroApiException e) {
-                failed++;
-            }
+            String id = MiroEditor.tried(() -> editor.createInFrame(token, s.boardId, n.frameId(), n.text(), n.color(), n.x(), n.y(), n.width()));
+            if (id == null) failed++;
+            else if (n.person()) people++;
+            else systems++;
         }
         p.resolved = true;
         kit.decide(s, "PEOPLE_APPLY", p.stickyIds, "人員 " + people + " 張、外部系統 " + systems + " 張", null, actor);
@@ -144,9 +145,5 @@ public class PeopleDraft {
                 + "。可以 /storming undo 還原。";
         kit.msg.post(s, note);
         return ButtonResult.done("主持人貼到白板了");
-    }
-
-    private static Proposal open(Session s, String proposalId) {
-        return s.proposals.stream().filter(x -> x.id.equals(proposalId) && KIND.equals(x.kind) && !x.resolved).findFirst().orElse(null);
     }
 }

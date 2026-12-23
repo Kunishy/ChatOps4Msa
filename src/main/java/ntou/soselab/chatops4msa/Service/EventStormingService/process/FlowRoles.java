@@ -2,6 +2,7 @@ package ntou.soselab.chatops4msa.Service.EventStormingService.process;
 
 import java.util.*;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormKit;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Texts;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.*;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -104,7 +105,7 @@ public final class FlowRoles {
         if (people.isEmpty()) people = board.stream().filter(x -> x.type == StickyType.ACTOR).toList();
         Map<String, Integer> count = new LinkedHashMap<>();
         for (Sticky p : people) {
-            String name = FlowWall.clean(p.text);
+            String name = Texts.oneLine(p.text);
             if (name.isEmpty() || name.length() > 12) continue;
             String same = count.keySet().stream().filter(x -> sameName(x, name)).findFirst().orElse(name);
             count.merge(same, 1, Integer::sum);
@@ -122,7 +123,7 @@ public final class FlowRoles {
         for (FlowWall.Step st : w.steps()) {
             n++;
             if (!"ACTOR".equals(FlowWall.laneKind(st))) continue;
-            String role = givenRole(given, FlowWall.clean(st.actor().text));
+            String role = givenRole(given, Texts.oneLine(st.actor().text));
             if (role != null) out.put("e" + n, role);
         }
         return out;
@@ -151,7 +152,7 @@ public final class FlowRoles {
         List<String> fixes = new ArrayList<>();
         for (int i = 0; i < rs.length(); i++) {
             JSONObject r = rs.optJSONObject(i);
-            String written = r == null ? "" : FlowWall.oneLine(r.optString("name"), 12);
+            String written = r == null ? "" : Texts.oneLine(r.optString("name"), 12);
             String name = written.isBlank() ? null : givenRole(given, written);
             if (name == null) {
                 fixes.add((written.isBlank() ? "role " + (i + 1) : written) + ": not one of the people on the board");
@@ -221,7 +222,7 @@ public final class FlowRoles {
         List<String> fixes = new ArrayList<>();
         for (int i = 0; i < rs.length(); i++) {
             JSONObject r = rs.optJSONObject(i);
-            String written = r == null ? "" : FlowWall.oneLine(r.optString("name"), 12);
+            String written = r == null ? "" : Texts.oneLine(r.optString("name"), 12);
             String name = given == null || written.isBlank() ? written : givenRole(given, written);
             if (name == null) {
                 fixes.add(written + ": not one of the given roles");

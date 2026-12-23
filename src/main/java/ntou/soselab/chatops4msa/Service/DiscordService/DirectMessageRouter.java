@@ -43,7 +43,7 @@ public class DirectMessageRouter {
     private final PrivateChatLlm llm;
     private final DialogueTracker dialogue;
     private final CapabilityConfigLoader config;
-    private final ExecutorService workers = Executors.newFixedThreadPool(4);
+    private final ExecutorService workers = Executors.newCachedThreadPool();
     private volatile String tools;
 
     public DirectMessageRouter(@Lazy StormingService storm, PrivateChatLlm llm, @Lazy DialogueTracker dialogue,

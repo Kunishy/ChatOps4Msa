@@ -2,6 +2,7 @@ package ntou.soselab.chatops4msa.Service.EventStormingService.design;
 
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader.BoardSnapshot;
 import ntou.soselab.chatops4msa.Service.EventStormingService.check.StormRules;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Texts;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.*;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -126,10 +127,10 @@ public final class ContextPlan {
             AggregateCanvases.Wall w = AggregateCanvases.wall(g, snap, accepted);
             // who works with it: the people stickies around it, as on its design canvas
             List<String> people = w.context().stream().filter(x -> x.type == StickyType.ACTOR)
-                    .map(x -> GroupRevision.oneLine(x.text)).filter(x -> !x.isEmpty()).distinct().toList();
+                    .map(x -> Texts.oneLine(x.text)).filter(x -> !x.isEmpty()).distinct().toList();
             aggs.put(new JSONObject().put("id", alias).put("name", g.name)
-                    .put("events", new JSONArray(w.events().stream().map(x -> GroupRevision.oneLine(x.text)).toList()))
-                    .put("commands", new JSONArray(w.commands().stream().map(x -> GroupRevision.oneLine(x.text)).toList()))
+                    .put("events", new JSONArray(w.events().stream().map(x -> Texts.oneLine(x.text)).toList()))
+                    .put("commands", new JSONArray(w.commands().stream().map(x -> Texts.oneLine(x.text)).toList()))
                     .put("people", new JSONArray(people)));
         }
         List<Flow> flows = flows(accepted, snap);
@@ -167,7 +168,7 @@ public final class ContextPlan {
         for (int i = 0; i < arr.length(); i++) {
             JSONObject c = arr.optJSONObject(i);
             if (c == null) continue;
-            String name = GroupRevision.oneLine(c.optString("name"));
+            String name = Texts.oneLine(c.optString("name"));
             if (name.toLowerCase().endsWith("context")) name = name.substring(0, name.length() - 7).trim();
             if (name.isEmpty()) {
                 fixes.add("context " + (i + 1) + ": no name");
@@ -193,7 +194,7 @@ public final class ContextPlan {
                 fixes.add(name + ": no Aggregate, left out");
                 continue;
             }
-            String why = GroupRevision.oneLine(c.optString("why"));
+            String why = Texts.oneLine(c.optString("why"));
             if (why.length() > MAX_WHY) why = why.substring(0, MAX_WHY) + "…";
             Context same = contexts.stream().filter(x -> x.name().equals(n)).findFirst().orElse(null);
             if (same != null) {

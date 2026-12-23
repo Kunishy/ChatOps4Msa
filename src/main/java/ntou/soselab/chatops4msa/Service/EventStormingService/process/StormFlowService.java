@@ -1,7 +1,10 @@
 package ntou.soselab.chatops4msa.Service.EventStormingService.process;
 
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.MiroEditor;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Answer;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.ButtonResult;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.ButtonTable;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Form;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.Press;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.SpeechGate;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormKit;
@@ -48,35 +51,59 @@ public class StormFlowService {
         return String.join("、", names.stream().map(x -> "「" + x + "」").toList());
     }
 
-    /** /storming uml, or entering 流程圖 (actor null). */
-    public String draft(Session s, String actor) {
-        return draft(s, actor, null);
+    public void buttons(ButtonTable t) {
+        t.on("fl", this::onButton, (s, b) -> "q".equals(b.arg(1)) ? "回答流程圖的路徑"
+                        : "apply".equals(b.arg(1)) ? "把流程圖畫到白板" : "流程圖先不畫")
+                .form("roles", this::rolesForm,
+                        (s, actor, name, b, text) -> draft(s, actor, text).press(ButtonResult.done(name + " 填了參與角色，新的流程圖在下面")),
+                        StormFlowService::rolesLabel);
+    }
+
+    /** What /storming history calls drawing with these roles; null: none were given this time. */
+    public static String rolesLabel(String roles) {
+        return roles == null ? "起草流程圖" : "填參與角色（" + StormKit.truncate(roles.isBlank() ? "照白板" : roles, 20) + "）並重畫流程圖";
+    }
+
+    /** [填參與角色]: who takes part, then the AI puts every step in one of them. */
+    private Form rolesForm(Session s, String actor, Press b) {
+        if (!s.isFacilitator(actor)) return Form.refused("參與角色由主持人填。");
+        // the session may be busy and a form cannot wait for it, so this reads a copy of the list
+        FlowChart c = new ArrayList<>(s.flows).stream().filter(x -> x.id.equals(b.arg(0))).findFirst().orElse(null);
+        return Form.paragraph("參與角色", "這個流程有哪些人參與？", "例如：HR、候選人、面試官（用頓號、逗號或換行分開）。只寫數字就讓 AI 自己取名；清空改回照白板。")
+                .optional(FlowRoles.rolesPrefill(s, c), 300);
+    }
+
+    /** Entering 流程圖. */
+    public void propose(Session s) {
+        if (SpeechGate.allow(s, SpeechGate.Kind.FLOW_PROPOSAL)) draft(s, null, null);
     }
 
     /**
+     * /storming uml, or entering 流程圖 (actor null).
      * roles: what the facilitator wrote for who takes part (/storming uml roles:, or the [填參與角色] form): role
      * names ("HR、候選人、面試官"), and the LLM puts every step a person does in one of them; or only how many
      * there are, and the LLM makes up that many roles. Kept for later drafts; blank or 0 goes back to the lanes
      * written on the board. null: not given this time.
      */
-    public String draft(Session s, String actor, String roles) {
-        if (actor == null && !SpeechGate.allow(s, SpeechGate.Kind.FLOW_PROPOSAL)) return "";
-        if (s.stage != Stage.PROCESS) return "流程圖在 Process Modelling 畫。";
-        if (actor != null && !StormKit.takesPart(s, actor)) return "請先 /storming join 再起草流程圖。";
+    public Answer draft(Session s, String actor, String roles) {
+        if (StormKit.demoOnly(s) != null) return Answer.no(StormKit.demoOnly(s));
+        if (s.stage != Stage.PROCESS)
+            return Answer.no("流程圖在 Process Modelling 畫；Big Picture 請用 /storming timeline arrange 排時間軸。");
+        if (actor != null && !StormKit.takesPart(s, actor)) return Answer.no("請先 /storming join 再起草流程圖。");
         if (roles != null) {
-            if (actor == null || !s.isFacilitator(actor)) return "只有主持人可以設定這個流程有哪些人參與。";
+            if (actor == null || !s.isFacilitator(actor)) return Answer.no("只有主持人可以設定這個流程有哪些人參與。");
             FlowRoles.RoleInput in = FlowRoles.parseRoles(roles);
-            if (in.error() != null) return in.error();
+            if (in.error() != null) return Answer.no(in.error());
             s.flowRoles = in.count();
             s.flowRoleNames = in.names();
         }
         BoardSnapshot snap = kit.read(s);
-        if (snap == null) return "讀不到白板。";
+        if (snap == null) return Answer.no("讀不到白板。");
         FlowWall.Wall w = FlowWall.wall(snap);
         if (w.steps().size() < 2) {
             String r = "事件牆上的事件不到兩張，還畫不出流程圖。";
             if (actor == null) msg.post(s, r);
-            return r;
+            return Answer.no(r);
         }
         if (actor == null)
             msg.post(s, "畫流程圖（UML 活動圖）中（約半分鐘）…" + (s.mode == Mode.NOVICE ? "\n" + NOVICE : ""));
@@ -94,7 +121,7 @@ public class StormFlowService {
         CompletableFuture<JSONObject> rolesCall = people == null || toAssign == 0 ? null : CompletableFuture.supplyAsync(() ->
                 llm.draftFlowRoles(s, n, given, columns, assign, fromBoard,
                         json -> fromBoard ? FlowRoles.checkBoard(w, json, given) : FlowRoles.checkRoles(w, json, n, given)));
-        JSONObject out = llm.draftFlow(s, columns, FlowWall.llmNotes(w), json -> FlowPaths.check(w, json));
+        JSONObject out = llm.draft(s, "flow", Map.of("columns", columns, "notes", FlowWall.llmNotes(w)), json -> FlowPaths.check(w, json));
         FlowRoles.Roles assigned = rolesCall == null ? null
                 : fromBoard ? FlowRoles.fromBoard(w, rolesCall.join(), given) : FlowRoles.roles(w, rolesCall.join(), n, given);
         FlowChart c = FlowPaths.build(w, out, name(s, snap), assigned).chart();
@@ -123,11 +150,11 @@ public class StormFlowService {
         store.log(s.id, actor == null ? "bot" : actor, "flow_proposal", Map.of("flow", c.id, "nodes", c.nodes.size(),
                 "edges", c.edges.size(), "questions", c.questions.size(), "byLlm", c.byLlm, "carried", carried,
                 "roles", people == null ? 0 : people, "named", given != null, "fromBoard", fromBoard, "lanes", c.lanes.size()));
-        return "已起草流程圖，請大家看一下。";
+        return Answer.done("已起草流程圖，請大家看一下。");
     }
 
     /** Buttons st:{session}:fl:{flow}:q:{i}:{k} | apply | skip. */
-    public ButtonResult onButton(Session s, String actor, String actorName, Press b) {
+    private ButtonResult onButton(Session s, String actor, String actorName, Press b) {
         FlowChart c = b.args().size() > 1 ? s.flows.stream().filter(x -> x.id.equals(b.arg(0))).findFirst().orElse(null) : null;
         if (c == null || !"PROPOSED".equals(c.status)) return ButtonResult.reply("這張流程圖已經處理過了（或有更新的版本）。");
         switch (b.arg(1)) {
@@ -142,8 +169,7 @@ public class StormFlowService {
             }
             case "apply" -> {
                 if (!s.isFacilitator(actor)) return ButtonResult.reply("由主持人決定要不要畫到白板。");
-                String r = draw(s, c, actor);
-                return "DRAWN".equals(c.status) ? ButtonResult.done("主持人畫到白板了") : ButtonResult.reply(r);
+                return draw(s, c, actor).press(ButtonResult.done("主持人畫到白板了"));
             }
             case "skip" -> {
                 if (!s.isFacilitator(actor)) return ButtonResult.reply("由主持人決定要不要畫到白板。");
@@ -161,70 +187,46 @@ public class StormFlowService {
      * Draws the diagram in a frame of its own under the wall. Drawn again, it replaces the earlier diagram in
      * the same frame (arrows first, then the shapes they join), so undo can put the old one back.
      */
-    private String draw(Session s, FlowChart c, String actor) {
+    private Answer draw(Session s, FlowChart c, String actor) {
         String token = board.token(s);
-        if (token == null) return "主持人還沒有連線 Miro，請先跑 /miro_connect。";
+        if (token == null) return Answer.no("主持人還沒有連線 Miro，請先跑 /miro_connect。");
         BoardSnapshot snap = kit.read(s);
-        if (snap == null) return "讀不到白板。";
+        if (snap == null) return Answer.no("讀不到白板。");
         FlowDrawing.Layout layout = FlowDrawing.layout(c);
         FlowChart previous = s.flows.stream().filter(x -> x != c && "DRAWN".equals(x.status)).reduce((a, b) -> b).orElse(null);
         String frameId;
         try {
-            if (previous != null && previous.frameId != null && snap.frames().containsKey(previous.frameId)) {
-                frameId = previous.frameId;
-                for (String id : previous.connectorIds) try {
-                    editor.deleteConnector(token, s.boardId, id);
-                } catch (MiroClient.MiroApiException e) {
-                    // someone deleted it already
-                }
-                for (String id : previous.itemIds) try {
-                    editor.deleteLabel(token, s.boardId, id);
-                } catch (MiroClient.MiroApiException e) {
-                    // someone deleted it already
-                }
-                editor.resizeFrame(token, s.boardId, snap.frames().get(frameId), layout.width(), layout.height());
-            } else {
-                double[] at = FlowDrawing.placement(snap, s.workFrameId, layout);
-                frameId = editor.createFrame(token, s.boardId, FlowWall.FRAME_PREFIX + c.name, at[0], at[1], layout.width(), layout.height());
-            }
+            frameId = editor.frameFor(token, s.boardId, snap.frames(),
+                    previous == null ? null : new MiroEditor.Drawn(previous.frameId, previous.connectorIds, List.of(), previous.itemIds),
+                    FlowWall.FRAME_PREFIX + c.name, () -> FlowDrawing.placement(snap, s.workFrameId, layout), layout.width(), layout.height());
         } catch (MiroClient.MiroApiException e) {
-            return "白板框開不起來：" + e.toUserMessage();
+            return Answer.no("白板框開不起來：" + e.toUserMessage());
         }
-        if (frameId == null) return "白板框開不起來。";
+        if (frameId == null) return Answer.no("白板框開不起來。");
         if (previous != null) previous.status = "REPLACED";
         c.itemIds.clear();
         c.connectorIds.clear();
         Map<String, String> idOf = new HashMap<>();
         int failed = 0, arrowsFailed = 0;
         for (FlowDrawing.Box b : layout.boxes()) {
-            try {
-                String id = switch (b.kind()) {
-                    case "legend", "title" -> editor.createText(token, s.boardId, frameId, b.text(), b.x(), b.y(), b.width(), b.fontSize(), b.bold());
-                    default -> editor.createNode(token, s.boardId, frameId, b.shape(), b.text(), b.bold(), b.fill(), b.border(),
-                            b.fontSize(), b.x(), b.y(), b.width(), b.height());
-                };
-                if (id == null) failed++;
-                else {
-                    c.itemIds.add(id);
-                    idOf.put(b.key(), id);
-                }
-            } catch (MiroClient.MiroApiException e) {
+            String id = MiroEditor.tried(() -> switch (b.kind()) {
+                case "legend", "title" -> editor.createText(token, s.boardId, frameId, b.text(), b.x(), b.y(), b.width(), b.fontSize(), b.bold());
+                default -> editor.createNode(token, s.boardId, frameId, b.shape(), b.text(), b.bold(), b.fill(), b.border(),
+                        b.fontSize(), b.x(), b.y(), b.width(), b.height());
+            });
+            if (id == null) {
                 failed++;
+                continue;
             }
+            c.itemIds.add(id);
+            idOf.put(b.key(), id);
         }
         for (FlowDrawing.Arrow a : layout.arrows()) {
             String from = idOf.get(a.from()), to = idOf.get(a.to());
-            if (from == null || to == null) {
-                arrowsFailed++;
-                continue;
-            }
-            try {
-                String id = editor.createConnector(token, s.boardId, from, to, a.fromSide(), a.toSide(), a.caption());
-                if (id == null) arrowsFailed++;
-                else c.connectorIds.add(id);
-            } catch (MiroClient.MiroApiException e) {
-                arrowsFailed++;
-            }
+            String id = from == null || to == null ? null
+                    : MiroEditor.tried(() -> editor.createConnector(token, s.boardId, from, to, a.fromSide(), a.toSide(), a.caption()));
+            if (id == null) arrowsFailed++;
+            else c.connectorIds.add(id);
         }
         c.frameId = frameId;
         c.status = "DRAWN";
@@ -239,7 +241,7 @@ public class StormFlowService {
                 + (failed + arrowsFailed > 0 ? "\n有 " + failed + " 個方塊、" + arrowsFailed + " 條箭頭沒畫上去（Miro 回錯誤），可以 /storming undo 後再試一次。" : "")
                 + "\n附上 Mermaid 版本，可以貼到 GitHub、Notion 等支援 Mermaid 的地方。要還原可以 /storming undo。";
         msg.postFiles(s, text, List.of(StormMessenger.file("flow-" + c.id + ".md", FlowText.markdown(c))));
-        return "已畫到白板。";
+        return Answer.done("已畫到白板。");
     }
 
     /** The wall frame's segment name (「流程牆：面試」 → 面試), else the session name. */
@@ -252,6 +254,4 @@ public class StormFlowService {
         }
         return s.name;
     }
-
-
 }

@@ -1,8 +1,7 @@
 package ntou.soselab.chatops4msa.Service.EventStormingService.llm;
 
-import ntou.soselab.chatops4msa.Service.EventStormingService.check.StormRules;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Texts;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Sticky;
-import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.StickyType;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -18,7 +17,7 @@ import java.util.function.Function;
  * Each phase also says where it starts and ends (two main-line events; the end is the pivotal event the
  * timeline is cut after), who mainly does it, what it produces and why it is cut there. Events the model
  * could not place between two phases become questions for people (at most 5).
- * Built by {@link Draft} in two LLM steps: every sticky to a phase, then the order inside each phase.
+ * Built by {@link TimelineDraft} in two LLM steps: every sticky to a phase, then the order inside each phase.
  * People then only decide: answer the questions, drop a cut (merge two phases) or cut a phase again.
  */
 public record TimelinePlan(List<Phase> phases, List<Note> off, Map<String, String> attach, List<Note> unsure,
@@ -57,6 +56,10 @@ public record TimelinePlan(List<Phase> phases, List<Note> off, Map<String, Strin
         public boolean has(String id) {
             for (List<String> c : columns) if (c.contains(id)) return true;
             return false;
+        }
+
+        Phase withColumns(List<List<String>> columns) {
+            return new Phase(name, columns, scope, from, to, owners, outcome, cut);
         }
 
         int columnOf(String id) {
@@ -99,16 +102,6 @@ public record TimelinePlan(List<Phase> phases, List<Note> off, Map<String, Strin
         return questions.stream().filter(q -> !q.answered()).toList();
     }
 
-    /** Written as a branch off the main line: rejected, withdrawn, cancelled, did not show up, ... */
-    public static boolean branch(String text) {
-        String t = text == null ? "" : text;
-        for (String w : BRANCH_WORDS) if (t.contains(w)) return true;
-        return false;
-    }
-
-    private static final List<String> BRANCH_WORDS = List.of("退件", "退回", "駁回", "未錄取", "不錄取", "撤回", "取消",
-            "未出席", "缺席", "改期", "延期", "婉拒", "拒絕", "失敗", "沒過", "未通過", "不通過", "放棄", "逾期", "作廢");
-
     // ---------- what people decide ----------
 
     /**
@@ -120,7 +113,7 @@ public record TimelinePlan(List<Phase> phases, List<Note> off, Map<String, Strin
         Phase a = phases.get(k), b = phases.get(k + 1);
         List<List<String>> columns = new ArrayList<>(a.columns);
         columns.addAll(b.columns);
-        Phase merged = new Phase(a.name + "與" + b.name, columns, scope(a.from, b.to, textOf, ""), a.from, b.to,
+        Phase merged = new Phase(a.name + "與" + b.name, columns, PhaseChecks.scope(a.from, b.to, textOf, ""), a.from, b.to,
                 joinOwners(a.owners, b.owners), b.outcome, b.cut);
         List<Phase> out = new ArrayList<>(phases);
         out.set(k, merged);
@@ -158,16 +151,16 @@ public record TimelinePlan(List<Phase> phases, List<Note> off, Map<String, Strin
             rest.remove(q.id);
             if (!rest.isEmpty()) left.add(rest);
         }
-        out.set(current, withColumns(from, left));
+        out.set(current, from.withColumns(left));
         Phase to = out.get(chosen);
         List<List<String>> columns = new ArrayList<>(to.columns);
-        boolean later = chosen > current, edge = mainLine(textOf.apply(q.id));
+        boolean later = chosen > current, edge = PhaseChecks.mainLine(textOf.apply(q.id));
         columns.add(later ? 0 : columns.size(), new ArrayList<>(List.of(q.id)));
         out.set(chosen, new Phase(to.name, columns, to.scope, later && edge ? q.id : to.from, !later && edge ? q.id : to.to,
                 to.owners, to.outcome, to.cut));
         out.removeIf(p -> p.columns.isEmpty());
         List<String> fixes = new ArrayList<>();
-        out = normalize(out, textOf, fixes, false);
+        out = PhaseChecks.fix(out, textOf, fixes);
         return copy(out, qs, fixes);
     }
 
@@ -191,7 +184,7 @@ public record TimelinePlan(List<Phase> phases, List<Note> off, Map<String, Strin
                 String alias = "e" + (idOf.size() + 1);
                 idOf.put(alias, id);
                 aliasOf.put(id, alias);
-                parts.add(alias + " " + oneLine(textOf.apply(id)));
+                parts.add(alias + " " + Texts.oneLine(textOf.apply(id)));
             }
             sb.append(String.join("／", parts)).append('\n');
         }
@@ -233,7 +226,7 @@ public record TimelinePlan(List<Phase> phases, List<Note> off, Map<String, Strin
         all.addAll(pieces);
         all.addAll(phases.subList(k + 1, phases.size()));
         List<String> fixes = new ArrayList<>();
-        all = normalize(all, textOf, fixes, false);
+        all = PhaseChecks.fix(all, textOf, fixes);
         int shift = pieces.size() - 1;
         List<Question> qs = new ArrayList<>();
         for (Question q : questions) {
@@ -244,89 +237,12 @@ public record TimelinePlan(List<Phase> phases, List<Note> off, Map<String, Strin
         return copy(all, qs, fixes);
     }
 
-    // ---------- checks the bot does itself ----------
-
-    /**
-     * What the bot fixes before anyone sees the plan (each fix is described in fixes): a phase that starts with
-     * a branch gives that branch back to the phase before it; the start is the first main-line event in the
-     * phase's order; the end (the turning point the timeline is cut after) is the model's choice when it is a
-     * main-line event of the phase, otherwise the last main-line event; scope is written from start and end.
-     */
-    static List<Phase> normalize(List<Phase> in, Function<String, String> textOf, List<String> fixes, boolean moveBranches) {
-        List<Phase> phases = new ArrayList<>(in);
-        if (moveBranches) for (int k = 1; k < phases.size(); k++) {
-            Phase p = phases.get(k);
-            List<List<String>> columns = new ArrayList<>(p.columns);
-            List<List<String>> moved = new ArrayList<>();
-            while (columns.size() > 1 && columns.get(0).stream().allMatch(id -> branch(textOf.apply(id)))) moved.add(columns.remove(0));
-            if (moved.isEmpty()) continue;
-            Phase before = phases.get(k - 1);
-            List<List<String>> grown = new ArrayList<>(before.columns);
-            grown.addAll(moved);
-            phases.set(k - 1, withColumns(before, grown));
-            phases.set(k, withColumns(p, columns));
-            List<String> texts = new ArrayList<>();
-            for (List<String> c : moved) for (String id : c) texts.add("「" + oneLine(textOf.apply(id)) + "」");
-            fixes.add("「" + p.name + "」開頭的分支" + String.join("、", texts) + "移回前一段「" + before.name + "」，接在它分岔的那一段裡");
-        }
-        for (int k = 0; k < phases.size(); k++) {
-            Phase p = phases.get(k);
-            // the start is where the phase begins on the timeline; the end is the turning point the model chose
-            // (other events may still follow it in the phase), unless it is not a main-line event of this phase
-            String from = firstMainLine(p, textOf), to = p.to;
-            if (!p.from.isEmpty() && p.has(p.from) && !mainLine(textOf.apply(p.from)) && !from.equals(p.from))
-                fixes.add("「" + p.name + "」的起點「" + oneLine(textOf.apply(p.from)) + "」" + notMainLine(textOf.apply(p.from)) + "，改成「" + oneLine(textOf.apply(from)) + "」");
-            if (to.isEmpty() || !p.has(to) || !mainLine(textOf.apply(to)) || p.columnOf(to) < p.columnOf(from)) {
-                String fixed = lastMainLine(p, textOf);
-                if (!to.isEmpty() && p.has(to) && !mainLine(textOf.apply(to)))
-                    fixes.add("「" + p.name + "」的終點「" + oneLine(textOf.apply(to)) + "」" + notMainLine(textOf.apply(to)) + "，改成主線的「" + oneLine(textOf.apply(fixed)) + "」");
-                to = fixed;
-            }
-            String scope = from.isEmpty() || to.isEmpty() ? p.scope : scope(from, to, textOf, p.scope);
-            phases.set(k, new Phase(p.name, p.columns, scope, from, to, p.owners, p.outcome, k + 1 == phases.size() ? "" : p.cut));
-        }
-        return phases;
-    }
-
-    /** Can start or end a phase: not a branch, and not a question written on an orange sticky. */
-    static boolean mainLine(String text) {
-        String t = text == null ? "" : text.trim();
-        return !branch(t) && !t.endsWith("？") && !t.endsWith("?");
-    }
-
-    private static String firstMainLine(Phase p, Function<String, String> textOf) {
-        for (List<String> c : p.columns) for (String id : c) if (mainLine(textOf.apply(id))) return id;
-        return p.columns.isEmpty() ? "" : p.columns.get(0).get(0);
-    }
-
-    private static String lastMainLine(Phase p, Function<String, String> textOf) {
-        for (int i = p.columns.size() - 1; i >= 0; i--) for (String id : p.columns.get(i)) if (mainLine(textOf.apply(id))) return id;
-        return p.columns.isEmpty() ? "" : p.columns.get(p.columns.size() - 1).get(0);
-    }
-
-    private static String notMainLine(String text) {
-        return branch(text) ? "是分支" : "是問句，不是事件";
-    }
-
-    static String scope(String from, String to, Function<String, String> textOf, String fallback) {
-        if (from == null || to == null || from.isEmpty() || to.isEmpty()) return fallback;
-        if (from.equals(to)) return "「" + shortText(textOf.apply(from)) + "」";
-        return "從「" + shortText(textOf.apply(from)) + "」到「" + shortText(textOf.apply(to)) + "」";
-    }
-
-    private static String shortText(String text) {
-        String t = oneLine(text);
-        return t.length() <= 24 ? t : t.substring(0, 23) + "…";
-    }
+    // ---------- helpers ----------
 
     private static String joinOwners(String a, String b) {
         LinkedHashSet<String> all = new LinkedHashSet<>();
         for (String s : (a + "、" + b).split("[、,，/／]")) if (!s.isBlank()) all.add(s.trim());
         return String.join("、", all);
-    }
-
-    private static Phase withColumns(Phase p, List<List<String>> columns) {
-        return new Phase(p.name, columns, p.scope, p.from, p.to, p.owners, p.outcome, p.cut);
     }
 
     /** A plan's JSON with the ids it was made from, so later stickies can be told apart from ones it left out. */
@@ -357,326 +273,6 @@ public record TimelinePlan(List<Phase> phases, List<Note> off, Map<String, Strin
 
     private TimelinePlan copy(List<Phase> phases, List<Question> questions, List<String> fixes) {
         return new TimelinePlan(phases, off, attach, unsure, wrongColor, problems, questions, fixes);
-    }
-
-    static String oneLine(String text) {
-        return text == null ? "" : text.replaceAll("\\s+", " ").trim();
-    }
-
-    /**
-     * The plan while it is being built. Stickies go to the LLM under short aliases (e1 for orange, o1 for the
-     * rest); unknown or repeated aliases are dropped and recorded as problems, so every event ends up once.
-     */
-    public static final class Draft {
-        private final Map<String, Sticky> byAlias = new LinkedHashMap<>();
-        private final Map<String, String> aliasOf = new HashMap<>();
-        private final List<Sticky> events;
-        private final List<String> phaseNames = new ArrayList<>();
-        private final List<String> phaseScopes = new ArrayList<>();
-        private final List<String> phaseFrom = new ArrayList<>();
-        private final List<String> phaseTo = new ArrayList<>();
-        private final List<String> phaseOwners = new ArrayList<>();
-        private final List<String> phaseOutcomes = new ArrayList<>();
-        private final List<String> phaseCuts = new ArrayList<>();
-        private final Map<String, Integer> phaseOf = new LinkedHashMap<>();
-        private final List<Note> off = new ArrayList<>();
-        private final Map<String, String> attach = new LinkedHashMap<>();
-        private final List<String> wrongColor = new ArrayList<>();
-        private final List<Note> unsure = new ArrayList<>();
-        private final List<Question> questions = new ArrayList<>();
-        private final List<String> problems = new ArrayList<>();
-        private final List<List<List<String>>> columns = new ArrayList<>();
-        private int assignedByLlm;
-
-        /** events: orange stickies in board order (e1, e2, ...); others: the rest (o1, o2, ...). */
-        public Draft(List<Sticky> events, List<Sticky> others) {
-            this.events = events;
-            for (Sticky e : events) alias("e" + (byAlias.size() + 1), e);
-            int n = 1;
-            for (Sticky o : others) alias("o" + n++, o);
-        }
-
-        private void alias(String alias, Sticky s) {
-            byAlias.put(alias, s);
-            aliasOf.put(s.id, alias);
-        }
-
-        /** "e1 文字" lines for the events, then for the others with their color. */
-        public String eventLines() {
-            StringBuilder sb = new StringBuilder();
-            byAlias.forEach((a, s) -> {
-                if (a.startsWith("e")) sb.append(a).append(' ').append(oneLine(s.text)).append('\n');
-            });
-            return sb.toString().trim();
-        }
-
-        public String otherLines() {
-            StringBuilder sb = new StringBuilder();
-            byAlias.forEach((a, s) -> {
-                if (a.startsWith("o")) sb.append(a).append(" (").append(s.color).append(") ").append(oneLine(s.text)).append('\n');
-            });
-            return sb.length() == 0 ? "（沒有）" : sb.toString().trim();
-        }
-
-        /**
-         * Step 1: phases (with start, end, people, outcome and why they are cut there), and for every sticky
-         * its phase, off, or the event it talks about. Events the LLM did not answer go to the phase of the
-         * nearest answered event on the board and are listed as unsure. An event that may belong to another
-         * phase becomes a question for people. Returns false when there are no phases or fewer than half of
-         * the events were answered.
-         */
-        public boolean readPhases(JSONObject out) {
-            JSONArray ps = out == null ? null : out.optJSONArray("phases");
-            if (ps == null || ps.isEmpty()) return false;
-            for (int i = 0; i < ps.length(); i++) {
-                JSONObject p = ps.optJSONObject(i);
-                String name = p == null ? ps.optString(i, "") : p.optString("name", "");
-                phaseNames.add(name.isBlank() ? "第 " + (i + 1) + " 段" : name.trim());
-                phaseScopes.add(p == null ? "" : p.optString("scope", "").trim());
-                phaseFrom.add(idOf(p == null ? "" : p.optString("from", "")));
-                phaseTo.add(idOf(p == null ? "" : p.optString("to", "")));
-                phaseOwners.add(p == null ? "" : p.optString("owners", "").trim());
-                phaseOutcomes.add(p == null ? "" : p.optString("outcome", "").trim());
-                phaseCuts.add(p == null ? "" : p.optString("cut", "").trim());
-            }
-            JSONArray es = out.optJSONArray("events");
-            if (es != null) for (int i = 0; i < es.length(); i++) {
-                JSONObject e = es.optJSONObject(i);
-                if (e == null) continue;
-                String alias = e.optString("id").trim();
-                Sticky s = byAlias.get(alias);
-                if (s == null || !alias.startsWith("e") || decided(s.id)) {
-                    problems.add("event answer dropped " + alias);
-                    continue;
-                }
-                String reason = e.optString("off", "").trim();
-                if (!reason.isEmpty() && happened(s.text) && !aboutScope(reason)) {
-                    // "…已…" is an event by the prompt's own rule; most often the model slipped one alias
-                    problems.add("off refused for past-tense " + alias);
-                    continue;
-                }
-                if (!reason.isEmpty()) off.add(new Note(s.id, reason));
-                else if (validPhase(e.optInt("phase", 0))) {
-                    int phase = e.optInt("phase") - 1, alt = e.optInt("alt", 0) - 1;
-                    phaseOf.put(s.id, phase);
-                    if (alt >= 0 && alt != phase && validPhase(alt + 1) && questions.size() < MAX_QUESTIONS)
-                        questions.add(new Question(s.id, phase, alt, e.optString("why", "").trim(), -1));
-                } else problems.add("no phase " + alias);
-            }
-            JSONArray os = out.optJSONArray("others");
-            if (os != null) for (int i = 0; i < os.length(); i++) {
-                JSONObject o = os.optJSONObject(i);
-                if (o == null) continue;
-                String alias = o.optString("id").trim();
-                Sticky s = byAlias.get(alias);
-                if (s == null || !alias.startsWith("o") || decided(s.id)) continue;
-                boolean hotspot = s.type == StickyType.HOTSPOT;
-                if (!hotspot && validPhase(o.optInt("phase", 0))) {
-                    phaseOf.put(s.id, o.optInt("phase") - 1);
-                    wrongColor.add(s.id);
-                    continue;
-                }
-                String to = o.optString("to", "").trim();
-                Sticky target = byAlias.get(to);
-                if (target != null && to.startsWith("e")) attach.put(s.id, target.id);
-            }
-            assignedByLlm = (int) events.stream().filter(e -> decided(e.id)).count();
-            if (assignedByLlm * 2 < events.size()) return false;
-
-            for (Sticky e : events) {
-                if (decided(e.id)) continue;
-                problems.add("missing " + aliasOf.get(e.id));
-                Sticky nearest = null;
-                for (Sticky other : events) {
-                    if (!phaseOf.containsKey(other.id)) continue;
-                    if (nearest == null || Math.hypot(other.x - e.x, other.y - e.y) < Math.hypot(nearest.x - e.x, nearest.y - e.y))
-                        nearest = other;
-                }
-                if (nearest == null) continue;
-                phaseOf.put(e.id, phaseOf.get(nearest.id));
-                unsure.add(new Note(e.id, problems.contains("off refused for past-tense " + aliasOf.get(e.id))
-                        ? "被判為不是事件，但寫法是已發生的事，所以還是排進時間軸，放在白板上離它最近的事件那一段"
-                        : "分段時沒有回答到這張，先放進白板上離它最近的事件那一段"));
-            }
-            // an attached sticky must hang on an event that is on the timeline
-            attach.entrySet().removeIf(a -> !phaseOf.containsKey(a.getValue()));
-            return true;
-        }
-
-        private String idOf(String alias) {
-            Sticky s = byAlias.get(alias == null ? "" : alias.trim());
-            return s == null ? "" : s.id;
-        }
-
-        /**
-         * "第 1 段 名稱（從 e3 到 e9）：" (or the model's own scope line in older prompts) followed by "e6 文字"
-         * lines, events in board order; the input of step 2.
-         */
-        public String phaseLines() {
-            StringBuilder sb = new StringBuilder();
-            for (int p = 0; p < phaseNames.size(); p++) {
-                List<String> lines = new ArrayList<>();
-                for (Sticky s : stickiesIn(p)) lines.add(aliasOf.get(s.id) + " " + oneLine(s.text));
-                if (lines.isEmpty()) continue;
-                String from = inPhase(phaseFrom.get(p), p), to = inPhase(phaseTo.get(p), p);
-                String range = from != null && to != null ? "從 " + aliasOf.get(from) + " 到 " + aliasOf.get(to)
-                        : phaseScopes.get(p);
-                sb.append("第 ").append(p + 1).append(" 段 ").append(phaseNames.get(p))
-                        .append(range.isEmpty() ? "" : "（" + range + "）").append("：\n")
-                        .append(String.join("\n", lines)).append("\n\n");
-            }
-            return sb.toString().trim();
-        }
-
-        private String inPhase(String id, int phase) {
-            return id != null && !id.isEmpty() && Objects.equals(phaseOf.get(id), phase) ? id : null;
-        }
-
-        /**
-         * Step 2: columns inside each phase. Ids from another phase are ignored; stickies the answer left out
-         * stay in their phase, after the ordered ones, in board order (or all of them, when out is null).
-         */
-        public void readOrder(JSONObject out) {
-            columns.clear();
-            for (int p = 0; p < phaseNames.size(); p++) columns.add(new ArrayList<>());
-            Set<String> placed = new HashSet<>();
-            JSONArray ps = out == null ? null : out.optJSONArray("phases");
-            if (ps != null) for (int i = 0; i < ps.length(); i++) {
-                JSONObject p = ps.optJSONObject(i);
-                if (p == null || !validPhase(p.optInt("phase", 0))) continue;
-                int index = p.optInt("phase") - 1;
-                JSONArray cs = p.optJSONArray("columns");
-                if (cs != null) for (int k = 0; k < cs.length(); k++) {
-                    JSONArray c = cs.optJSONArray(k);
-                    if (c == null && !cs.optString(k, "").isBlank()) c = new JSONArray().put(cs.optString(k));
-                    List<String> column = new ArrayList<>();
-                    if (c != null) for (int j = 0; j < c.length(); j++) {
-                        Sticky s = byAlias.get(c.optString(j).trim());
-                        if (s != null && Objects.equals(phaseOf.get(s.id), index) && placed.add(s.id)) column.add(s.id);
-                        else problems.add("order dropped " + c.optString(j) + " in phase " + (index + 1));
-                    }
-                    columns.get(index).addAll(splitIfCrowded(column));
-                }
-            }
-            for (int p = 0; p < phaseNames.size(); p++) {
-                List<List<String>> phaseColumns = columns.get(p);
-                for (Sticky s : stickiesIn(p)) {
-                    if (placed.contains(s.id)) continue;
-                    // left out of the order: right after the event of this phase that is nearest on the board
-                    // (people roughly wrote left to right), not at the end where branch events do not belong
-                    int after = -1;
-                    double best = Double.MAX_VALUE;
-                    for (int c = 0; c < phaseColumns.size(); c++) for (String id : phaseColumns.get(c)) {
-                        Sticky other = byAlias.get(aliasOf.get(id));
-                        double d = other == null ? Double.MAX_VALUE : Math.hypot(other.x - s.x, other.y - s.y);
-                        if (d < best) {
-                            best = d;
-                            after = c;
-                        }
-                    }
-                    List<String> own = new ArrayList<>(List.of(s.id));
-                    if (out == null || after < 0) phaseColumns.add(own);
-                    else phaseColumns.add(after + 1, own);
-                    placed.add(s.id);
-                    if (out != null) {
-                        problems.add("order missing " + aliasOf.get(s.id));
-                        if (unsure.stream().noneMatch(n -> n.id().equals(s.id)))
-                            unsure.add(new Note(s.id, "排順序時沒有排到這張，先放在這一段裡、白板上離它最近的事件後面"));
-                    }
-                }
-            }
-            JSONArray us = out == null ? null : out.optJSONArray("unsure");
-            if (us != null) for (int i = 0; i < us.length() && unsure.size() < 12; i++) {
-                JSONObject u = us.optJSONObject(i);
-                Sticky s = u == null ? null : byAlias.get(u.optString("id").trim());
-                if (s == null || !phaseOf.containsKey(s.id) || unsure.stream().anyMatch(n -> n.id().equals(s.id))) continue;
-                unsure.add(new Note(s.id, u.optString("reason", "").trim()));
-            }
-        }
-
-        /**
-         * A column is one point in time; more than three stickies there means the model stacked steps that
-         * follow each other. Keep look-alike stickies together and give the rest their own column, in order.
-         */
-        private List<List<String>> splitIfCrowded(List<String> column) {
-            if (column.size() <= MAX_COLUMN) return column.isEmpty() ? List.of() : List.of(column);
-            List<List<String>> out = new ArrayList<>();
-            for (String id : column) {
-                List<String> home = null;
-                for (List<String> c : out) {
-                    if (c.size() < MAX_COLUMN && StormRules.bigramJaccard(text(c.get(0)), text(id)) >= LOOK_ALIKE) {
-                        home = c;
-                        break;
-                    }
-                }
-                if (home == null) out.add(home = new ArrayList<>());
-                home.add(id);
-            }
-            problems.add("split crowded column of " + column.size());
-            return out;
-        }
-
-        private String text(String id) {
-            Sticky s = byAlias.get(aliasOf.get(id));
-            return s == null ? "" : s.text;
-        }
-
-        /**
-         * The finished plan: empty phases dropped (questions follow), then the bot's own checks: branches at
-         * the start of a phase go back to the phase before, start and end must be main-line events.
-         */
-        public TimelinePlan finish() {
-            if (columns.isEmpty()) readOrder(null);
-            List<Phase> phases = new ArrayList<>();
-            Map<Integer, Integer> newIndex = new HashMap<>();
-            for (int p = 0; p < phaseNames.size(); p++) {
-                if (columns.get(p).isEmpty()) continue;
-                newIndex.put(p, phases.size());
-                phases.add(new Phase(phaseNames.get(p), columns.get(p), phaseScopes.get(p), phaseFrom.get(p), phaseTo.get(p),
-                        phaseOwners.get(p), phaseOutcomes.get(p), phaseCuts.get(p)));
-            }
-            List<String> fixes = new ArrayList<>();
-            phases = normalize(phases, this::text, fixes, true);
-            List<Question> qs = new ArrayList<>();
-            for (Question q : questions) {
-                Integer phase = null, alt = newIndex.get(q.alt);
-                for (int p = 0; p < phases.size(); p++) if (phases.get(p).has(q.id)) phase = p;
-                if (phase != null && alt != null && !phase.equals(alt)) qs.add(new Question(q.id, phase, alt, q.why, -1));
-            }
-            return new TimelinePlan(phases, off, attach, unsure, wrongColor, problems, qs, fixes);
-        }
-
-        public List<String> problems() {
-            return problems;
-        }
-
-        private static final int MAX_COLUMN = 3;
-        private static final double LOOK_ALIKE = 0.3;
-
-        /** Written as something that already happened: 「…已…」 or ending in 「了」. */
-        static boolean happened(String text) {
-            String t = text == null ? "" : text.trim();
-            return t.contains("已") || t.endsWith("了");
-        }
-
-        private static boolean aboutScope(String reason) {
-            return reason.contains("範圍") || reason.contains("主軸");
-        }
-
-        private boolean decided(String id) {
-            return phaseOf.containsKey(id) || off.stream().anyMatch(n -> n.id().equals(id)) || attach.containsKey(id);
-        }
-
-        private boolean validPhase(int oneBased) {
-            return oneBased >= 1 && oneBased <= phaseNames.size();
-        }
-
-        private List<Sticky> stickiesIn(int phase) {
-            List<Sticky> out = new ArrayList<>();
-            for (Sticky s : byAlias.values()) if (Objects.equals(phaseOf.get(s.id), phase)) out.add(s);
-            out.sort(Comparator.comparingDouble(s -> s.x));
-            return out;
-        }
     }
 
     // ---------- stored with the proposal, so applying uses exactly what people saw ----------

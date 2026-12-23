@@ -27,11 +27,9 @@ public class PrivateChatLlm {
     static final int HOTSPOT_MAX = 60;
 
     private final LlmRunner runner;
-    private final LlmCallLog callLog;
 
     public PrivateChatLlm(StormLlmClient client, PromptRegistry prompts, LlmCallLog callLog) {
         this.runner = new LlmRunner(client, prompts, callLog);
-        this.callLog = callLog;
     }
 
     /**
@@ -50,11 +48,11 @@ public class PrivateChatLlm {
         String said = raw.json.optString("route", "").trim().toUpperCase();
         for (Route r : Route.values()) {
             if (r.name().equals(said)) {
-                raw.log(callLog, "ok");
+                raw.log("ok");
                 return r;
             }
         }
-        raw.log(callLog, "unknown route");
+        raw.log("unknown route");
         return Route.OTHER;
     }
 
@@ -68,10 +66,10 @@ public class PrivateChatLlm {
         if (raw == null) return null;
         String answer = raw.json.optString("answer", "").trim();
         if (answer.isEmpty()) {
-            raw.log(callLog, "no answer");
+            raw.log("no answer");
             return null;
         }
-        raw.log(callLog, answer.length() > ANSWER_MAX ? "cut to " + ANSWER_MAX : "ok");
+        raw.log(answer.length() > ANSWER_MAX ? "cut to " + ANSWER_MAX : "ok");
         return answer.length() > ANSWER_MAX ? answer.substring(0, ANSWER_MAX) + "…" : answer;
     }
 
@@ -85,10 +83,10 @@ public class PrivateChatLlm {
         String hotspot = raw.json.optString("hotspot", "").trim();
         String ask = raw.json.optString("ask", "").trim();
         if (hotspot.isEmpty() && ask.isEmpty()) {
-            raw.log(callLog, "empty");
+            raw.log("empty");
             return null;
         }
-        raw.log(callLog, hotspot.length() > HOTSPOT_MAX ? "long hotspot" : "ok");
+        raw.log(hotspot.length() > HOTSPOT_MAX ? "long hotspot" : "ok");
         return new Concern(hotspot.length() > HOTSPOT_MAX ? hotspot.substring(0, HOTSPOT_MAX) : hotspot, ask);
     }
 }

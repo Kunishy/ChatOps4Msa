@@ -41,7 +41,7 @@ public class ButtonListener extends ListenerAdapter {
     public void onButtonInteraction(@NotNull ButtonInteractionEvent event) {
 
         // EventStorming buttons (st:, str: ...) are handled by StormCommandListener
-        if (ntou.soselab.chatops4msa.Service.EventStormingService.discord.StormIds.owns(event.getComponentId())) return;
+        if (ntou.soselab.chatops4msa.Service.EventStormingService.core.StormIds.owns(event.getComponentId())) return;
 
         System.out.println(">>> trigger button interaction event");
 

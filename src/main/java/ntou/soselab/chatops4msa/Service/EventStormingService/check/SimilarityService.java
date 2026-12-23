@@ -47,10 +47,6 @@ public class SimilarityService {
                 (a, b) -> StormRules.bigramJaccard(a.text, b.text), lexicalThreshold, keptApartPairs);
     }
 
-    public String method() {
-        return sbertUrl.isBlank() ? "lexical" : "sbert";
-    }
-
     private Map<String, double[]> embed(List<Sticky> stickies) {
         JSONArray sentences = new JSONArray();
         for (Sticky s : stickies) sentences.put(s.text);

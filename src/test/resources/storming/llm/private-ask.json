@@ -1,0 +1,62 @@
+[
+ {
+  "answer": {
+   "phases": [{
+    "cut": "",
+    "name": "下單與付款",
+    "from": "e1",
+    "owners": "顧客、系統",
+    "to": "e5",
+    "outcome": "完成訂單並準備出貨"
+   }],
+   "events": [
+    {
+     "phase": 1,
+     "id": "e1"
+    },
+    {
+     "id": "e2",
+     "off": "籠統的問句"
+    },
+    {
+     "id": "e3",
+     "off": "需求或技術要求"
+    },
+    {
+     "id": "e4",
+     "off": "明顯超出主軸範圍的事"
+    },
+    {
+     "phase": 1,
+     "id": "e5"
+    }
+   ],
+   "others": [
+    {
+     "id": "o1",
+     "to": null
+    },
+    {
+     "id": "o2",
+     "to": "e1"
+    }
+   ]
+  },
+  "about": "[角色] 你是 EventStorming Big Picture 的時間軸助手。白板剛 brainstorm 完，便利貼的位置很亂。這一步只做「切段」：決定流\u2026",
+  "id": "1806d8336a655683"
+ },
+ {
+  "answer": {
+   "unsure": [],
+   "phases": [{
+    "phase": 1,
+    "columns": [
+     ["e1"],
+     ["e5"]
+    ]
+   }]
+  },
+  "about": "[角色] 你在排 EventStorming Big Picture 的時間軸。流程已經切好段，每一段有哪些事件、從哪張開始、到哪張結束都已經決定好了，這一步只\u2026",
+  "id": "56039bc60269ebb8"
+ }
+]

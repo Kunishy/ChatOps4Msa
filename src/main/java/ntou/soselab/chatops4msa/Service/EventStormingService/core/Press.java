@@ -1,6 +1,5 @@
 package ntou.soselab.chatops4msa.Service.EventStormingService.core;
 
-import ntou.soselab.chatops4msa.Service.EventStormingService.discord.StormIds;
 
 import java.util.Arrays;
 import java.util.List;

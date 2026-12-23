@@ -1,11 +1,15 @@
 package ntou.soselab.chatops4msa.Service.EventStormingService.design;
 
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader.BoardSnapshot;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Answer;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.ButtonResult;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.ButtonTable;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.Press;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Proposals;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.SpeechGate;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormKit;
-import ntou.soselab.chatops4msa.Service.EventStormingService.discord.StormIds;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormIds;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Suggestion;
 import ntou.soselab.chatops4msa.Service.EventStormingService.llm.StormLlm;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.*;
 import net.dv8tion.jda.api.interactions.components.buttons.Button;
@@ -21,14 +25,18 @@ import java.util.*;
  */
 public class BoundedContexts {
 
-    public static final String KIND = "CONTEXTS";
-
     private final StormKit kit;
     private final StormLlm llm;
 
     public BoundedContexts(StormKit kit, StormLlm llm) {
         this.kit = kit;
         this.llm = llm;
+    }
+
+    public void buttons(ButtonTable t) {
+        t.on("bc", this::onButton, "採用 Bounded Context 草稿")
+                .form("edit", (s, actor, b) -> Suggestion.form(s, actor, "例如：應徵和面試分開，面試由用人單位負責。"),
+                        this::onSuggestion, "給 AI 的邊界修改建議");
     }
 
     /** Entering 劃邊界. */
@@ -41,36 +49,37 @@ public class BoundedContexts {
         }
         BoardSnapshot snap = kit.read(s);
         if (snap == null) return;
-        String r = draft(s, snap, accepted, null, null, null);
-        if (r != null) kit.msg.post(s, r);
+        Answer r = draft(s, snap, accepted, null, null);
+        if (!r.done()) kit.msg.post(s, r.text());
     }
 
-    /** Posts a new draft (an older open one is replaced); null when posted, else what to say instead. */
-    private String draft(Session s, BoardSnapshot snap, List<Group> accepted, ContextPlan.Draft current, String suggestion, String header) {
+    /** Posts a new draft (an older open one is replaced). current and suggestion: null the first time. */
+    private Answer draft(Session s, BoardSnapshot snap, List<Group> accepted, ContextPlan.Draft current, Suggestion suggestion) {
         ContextPlan.Input in = ContextPlan.input(accepted, snap);
-        JSONObject out = llm.draftContexts(s, in.aggregatesJson(), in.flowsJson(), current == null ? "" : ContextPlan.llmCurrent(current, in),
-                suggestion == null ? "" : suggestion, json -> ContextPlan.check(json, in));
+        JSONObject out = llm.draft(s, "draft_contexts", Map.of("aggregates", in.aggregatesJson(), "flows", in.flowsJson(),
+                "current", current == null ? "" : ContextPlan.llmCurrent(current, in),
+                "suggestion", Suggestion.textOf(suggestion)), json -> ContextPlan.check(json, in));
         ContextPlan.Draft d = ContextPlan.read(out, in);
-        if (d == null) return "AI 這次沒有劃出來。可以用 `/storming context add name:<名稱> contains:<Aggregate,Aggregate>` 自己劃，可分的有："
-                + String.join("、", in.names()) + "。";
-        s.proposals.stream().filter(x -> KIND.equals(x.kind) && !x.resolved).forEach(x -> x.resolved = true);
-        Proposal p = kit.proposal(s, KIND, null, List.of(), d.toJson(), 0);
+        if (d == null) return Answer.no("AI 這次沒有劃出來。可以用 `/storming context add name:<名稱> contains:<Aggregate,Aggregate>` 自己劃，可分的有："
+                + String.join("、", in.names()) + "。");
+        Proposals.settle(s, Proposals.CONTEXTS);
+        Proposal p = kit.proposal(s, Proposals.CONTEXTS, null, List.of(), d.toJson(), 0);
         p.messageId = "posted";
         kit.store.save(s);
-        String text = (header == null ? "" : header + "\n") + ContextPlan.text(d, in.flows())
+        String text = (suggestion == null ? "" : suggestion.header("") + "\n") + ContextPlan.text(d, in.flows())
                 + "\n對的話主持人按［採用］；要改按［提出修改］告訴 AI。";
         kit.msg.post(s, StormKit.truncate(text, 1900), List.of(
                 Button.primary(StormIds.button(s, "bc", p.id, "apply"), "採用"),
                 Button.secondary(StormIds.button(s, "bc", p.id, "edit"), "提出修改")));
         kit.store.log(s.id, "bot", "context_draft", Map.of("proposal", p.id, "contexts", d.contexts().size(),
                 "aggregates", in.names().size(), "flows", in.flows().size(), "suggested", suggestion != null));
-        return null;
+        return Answer.done("邊界的草稿在討論串。");
     }
 
-    /** st:{session}:bc:{proposal}:apply ([提出修改] opens a form first, see {@link #onSuggestion}). */
-    public ButtonResult onButton(Session s, String actor, Press b) {
-        Proposal p = open(s, b.arg(0));
-        if (p == null) return ButtonResult.reply("這一版已經處理過了（或有更新的版本）。");
+    /** st:{session}:bc:{proposal}:apply. */
+    private ButtonResult onButton(Session s, String actor, String actorName, Press b) {
+        Proposal p = Proposals.open(s, Proposals.CONTEXTS, b.arg(0));
+        if (p == null) return ButtonResult.reply(Suggestion.GONE);
         if (!s.isFacilitator(actor)) return ButtonResult.reply("邊界由主持人決定；想改的話按［提出修改］。");
         ContextPlan.Draft d = ContextPlan.Draft.fromJson(p.text);
         Set<String> live = new HashSet<>(accepted(s).stream().map(g -> g.name).toList());
@@ -90,21 +99,16 @@ public class BoundedContexts {
         return ButtonResult.done("主持人採用了");
     }
 
-    /** The [提出修改] form: the AI redoes the draft with what was written. Anyone who joined may suggest. */
-    public String onSuggestion(Session s, String actor, String actorName, String proposalId, String text) {
-        if (!StormKit.takesPart(s, actor)) return "請先 /storming join 再提出修改。";
-        Proposal p = open(s, proposalId);
-        if (p == null) return "這一版已經處理過了（或有更新的版本）。";
-        String t = text == null ? "" : text.trim();
-        if (t.isEmpty()) return "沒有寫要改什麼。";
-        List<Group> accepted = accepted(s);
-        if (accepted.isEmpty()) return "還沒有接受的 Aggregate。";
-        BoardSnapshot snap = kit.read(s);
-        if (snap == null) return "讀不到白板。";
-        kit.decide(s, "CONTEXT_SUGGEST", List.of(), StormKit.truncate(t, 200), null, actor);
-        String r = draft(s, snap, accepted, ContextPlan.Draft.fromJson(p.text), t,
-                "→ " + actorName + " 建議：「" + StormKit.truncate(t, 100) + "」。AI 改好的版本：");
-        return r == null ? "已照你的建議改好，新的版本在討論串（要再由主持人採用）。" : r;
+    private ButtonResult onSuggestion(Session s, String actor, String actorName, Press b, String text) {
+        Proposal p = Proposals.open(s, Proposals.CONTEXTS, b.arg(0));
+        return Suggestion.take(s, actor, actorName, text, p != null, suggestion -> {
+            List<Group> accepted = accepted(s);
+            if (accepted.isEmpty()) return Answer.no("還沒有接受的 Aggregate。");
+            BoardSnapshot snap = kit.read(s);
+            if (snap == null) return Answer.no("讀不到白板。");
+            kit.decide(s, "CONTEXT_SUGGEST", List.of(), suggestion.kept(), null, actor);
+            return draft(s, snap, accepted, ContextPlan.Draft.fromJson(p.text), suggestion);
+        });
     }
 
     /** /storming context add: one context made of accepted Aggregates, by hand. The same name again replaces it. */
@@ -158,9 +162,5 @@ public class BoundedContexts {
 
     private static List<Group> accepted(Session s) {
         return s.groups.stream().filter(AggregateCanvases::accepted).toList();
-    }
-
-    private static Proposal open(Session s, String proposalId) {
-        return s.proposals.stream().filter(x -> x.id.equals(proposalId) && KIND.equals(x.kind) && !x.resolved).findFirst().orElse(null);
     }
 }

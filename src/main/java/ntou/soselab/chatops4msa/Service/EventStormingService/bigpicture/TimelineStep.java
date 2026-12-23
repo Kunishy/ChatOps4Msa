@@ -1,8 +1,11 @@
 package ntou.soselab.chatops4msa.Service.EventStormingService.bigpicture;
 
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.MiroEditor;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Answer;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.ButtonResult;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.ButtonTable;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.Press;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Proposals;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormKit;
 import net.dv8tion.jda.api.interactions.components.ActionRow;
 import net.dv8tion.jda.api.interactions.components.buttons.Button;
@@ -10,7 +13,7 @@ import net.dv8tion.jda.api.interactions.components.selections.StringSelectMenu;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader.BoardSnapshot;
 import ntou.soselab.chatops4msa.Service.EventStormingService.check.StormRules;
-import ntou.soselab.chatops4msa.Service.EventStormingService.discord.StormIds;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormIds;
 import ntou.soselab.chatops4msa.Service.EventStormingService.llm.StormLlm;
 import ntou.soselab.chatops4msa.Service.EventStormingService.llm.TimelinePlan;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.*;
@@ -22,9 +25,9 @@ import java.util.*;
 import java.util.function.Function;
 
 /**
- * 排時間軸 (/storming timeline arrange, and in 整理並排時間軸 once the cleanup questions are answered). The bot cuts the timeline into phases, orders
- * the events in each, and posts it; the facilitator merges or splits phases with the menus, people answer the
- * questions only they can, and nothing on the board moves until the facilitator presses [全部照這樣，套用到白板].
+ * 排時間軸 (/storming timeline arrange, and in 整理並排時間軸 once the cleanup questions are answered). The bot cuts
+ * the timeline into phases, orders the events in each, and posts it; the facilitator merges or splits phases with the
+ * menus, people answer the questions only they can, and nothing on the board moves until the facilitator presses [全部照這樣，套用到白板].
  */
 public class TimelineStep {
 
@@ -38,31 +41,37 @@ public class TimelineStep {
         this.editor = editor;
     }
 
+    public void buttons(ButtonTable t) {
+        t.on("tl", this::onButton, (s, b) -> "cancel".equals(b.arg(1)) ? "不套用時間軸"
+                : "q".equals(b.arg(1)) ? "回答時間軸的問題" : "套用時間軸");
+    }
+
     /** /storming timeline arrange. */
-    public String arrange(Session s, String actor) {
-        if (!StormKit.takesPart(s, actor)) return "請先 /storming join 再排時間軸。";
+    public Answer arrange(Session s, String actor) {
+        if (StormKit.demoOnly(s) != null) return Answer.no(StormKit.demoOnly(s));
+        if (!StormKit.takesPart(s, actor)) return Answer.no("請先 /storming join 再排時間軸。");
         return propose(s);
     }
 
     /** Cuts, orders and posts a new proposal; an older open proposal is replaced. */
-    public String propose(Session s) {
-        if (s.stage == Stage.DESIGN) return "Software Design 不需要排時間軸。";
+    public Answer propose(Session s) {
+        if (s.stage == Stage.DESIGN) return Answer.no("Software Design 不需要排時間軸。");
         BoardSnapshot snap = kit.read(s);
-        if (snap == null) return "讀不到白板。";
+        if (snap == null) return Answer.no("讀不到白板。");
         List<Sticky> events = StormRules.byX(snap.ofType(StickyType.EVENT));
-        if (events.size() < 2) return "白板上的事件不到兩張，不需要排。";
+        if (events.size() < 2) return Answer.no("白板上的事件不到兩張，不需要排。");
         Set<String> eventFrames = new HashSet<>();
         events.forEach(e -> eventFrames.add(String.valueOf(e.parentFrameId)));
         List<Sticky> others = StormRules.byX(snap.stickies().stream()
                 .filter(x -> x.type != StickyType.EVENT && eventFrames.contains(String.valueOf(x.parentFrameId))).toList());
         TimelinePlan plan = llm.planTimeline(s, events, others);
-        if (plan == null) return "這次沒有切出時間軸（LLM 沒有回傳可用的結果），可以用 /storming timeline arrange 再試一次。";
+        if (plan == null) return Answer.no("這次沒有切出時間軸（LLM 沒有回傳可用的結果），可以用 /storming timeline arrange 再試一次。");
         List<Sticky> seen = new ArrayList<>(events);
         seen.addAll(others);
-        s.proposals.stream().filter(x -> "TIMELINE".equals(x.kind) && !x.resolved).forEach(x -> x.resolved = true);
+        Proposals.settle(s, Proposals.TIMELINE);
         post(s, snap, TimelinePlan.withSeen(plan.toJson(), seen), null, plan.fixes());
         kit.store.save(s);
-        return "已提出時間軸，請主持人決定。";
+        return Answer.done("已提出時間軸，請主持人決定。");
     }
 
     /**
@@ -75,9 +84,9 @@ public class TimelineStep {
         TimelinePlan plan = new TimelinePlan(stored.phases(), stored.off(), stored.attach(), stored.unsure(),
                 stored.wrongColor(), stored.problems(), stored.questions(), fixes);
         TimelineLayout.Result layout = TimelineLayout.compute(plan, snap.stickies(), snap.frames());
-        Proposal p = kit.proposal(s, "TIMELINE", null, plan.eventIdsInOrder(), planJson, 0);
+        Proposal p = kit.proposal(s, Proposals.TIMELINE, null, plan.eventIdsInOrder(), planJson, 0);
         p.messageId = "posted";
-        String text = (header == null ? "" : header + "\n\n") + TimelineLayout.proposalText(plan, snap.stickies(), layout, s.mode);
+        String text = (header == null ? "" : header + "\n\n") + TimelineText.proposal(plan, snap.stickies(), layout, s.mode);
         List<ActionRow> rows = new ArrayList<>();
         int n = plan.phases().size();
         if (n > 1) {
@@ -103,7 +112,7 @@ public class TimelineStep {
                 Button.secondary(StormIds.button(s, "tl", p.id, "cancel"), "不用")));
         kit.msg.postRows(s, text, rows);
 
-        String questions = TimelineLayout.questionsText(plan, snap.stickies());
+        String questions = TimelineText.questions(plan, snap.stickies());
         if (questions != null) {
             List<ActionRow> qRows = new ArrayList<>();
             int shown = 1;
@@ -123,14 +132,14 @@ public class TimelineStep {
     }
 
     /** Merge or split from the menus: a new proposal replaces the old one. Only the facilitator decides the cut. */
-    public String menu(Session s, String actor, String proposalId, String what, int k) {
-        Proposal p = open(s, proposalId);
-        if (p == null) return "這個時間軸提案已經處理過了。";
-        if (!s.isFacilitator(actor)) return "怎麼切由主持人決定；有意見可以在討論串說。";
+    public ButtonResult menu(Session s, String actor, String actorName, String proposalId, String what, int k) {
+        Proposal p = Proposals.open(s, Proposals.TIMELINE, proposalId);
+        if (p == null) return ButtonResult.reply("這個時間軸提案已經處理過了。");
+        if (!s.isFacilitator(actor)) return ButtonResult.reply("怎麼切由主持人決定；有意見可以在討論串說。");
         BoardSnapshot snap = kit.read(s);
-        if (snap == null) return "讀不到白板。";
+        if (snap == null) return ButtonResult.reply("讀不到白板。");
         TimelinePlan plan = TimelinePlan.fromJson(p.text);
-        if (k < 0 || k >= plan.phases().size() || ("merge".equals(what) && k + 1 >= plan.phases().size())) return "這個選項已經失效。";
+        if (k < 0 || k >= plan.phases().size() || ("merge".equals(what) && k + 1 >= plan.phases().size())) return ButtonResult.reply("這個選項已經失效。");
         Function<String, String> textOf = textOf(snap);
         TimelinePlan next;
         String header;
@@ -139,7 +148,7 @@ public class TimelineStep {
             header = "→ <@" + actor + "> 拿掉了第 " + (k + 1) + "、" + (k + 2) + " 段之間的切點，合併成「" + next.phases().get(k).name() + "」。新的切法：";
         } else {
             next = llm.splitPhase(s, s.focus, plan, k, textOf);
-            if (next == null) return "這次沒有切出來（LLM 沒有回傳可用的結果），可以再選一次。";
+            if (next == null) return ButtonResult.reply("這次沒有切出來（LLM 沒有回傳可用的結果），可以再選一次。");
             int parts = next.phases().size() - plan.phases().size() + 1;
             header = "→ <@" + actor + "> 請我把第 " + (k + 1) + " 段「" + plan.phases().get(k).name() + "」再切，我切成 " + parts + " 段。新的切法：";
         }
@@ -147,12 +156,12 @@ public class TimelineStep {
         kit.decide(s, "merge".equals(what) ? "TIMELINE_MERGE" : "TIMELINE_SPLIT", List.of(), header, null, actor);
         post(s, snap, keepSeen(p.text, next.toJson()), header, next.fixes());
         kit.store.save(s);
-        return "已更新切法。";
+        return ButtonResult.done(actorName + " 改了切法，新的提案在下面");
     }
 
     /** st:{session}:tl:{proposal}:apply | cancel | q:{question}:{phase}. */
-    public ButtonResult onButton(Session s, String actor, String actorName, Press b) {
-        Proposal p = open(s, b.arg(0));
+    private ButtonResult onButton(Session s, String actor, String actorName, Press b) {
+        Proposal p = Proposals.open(s, Proposals.TIMELINE, b.arg(0));
         if (p == null) return ButtonResult.reply("這個時間軸提案已經處理過了。");
         if ("q".equals(b.arg(1)) && b.args().size() > 3)
             return answer(s, p, actor, actorName, b.intArg(2, -1), b.intArg(3, -1));
@@ -163,10 +172,6 @@ public class TimelineStep {
             return ButtonResult.done("主持人選擇不套用");
         }
         return apply(s, p, actor);
-    }
-
-    private static Proposal open(Session s, String proposalId) {
-        return s.proposals.stream().filter(x -> x.id.equals(proposalId) && "TIMELINE".equals(x.kind) && !x.resolved).findFirst().orElse(null);
     }
 
     /** Someone answered which of two phases an event belongs to. Anyone who joined may answer. */
@@ -218,22 +223,13 @@ public class TimelineStep {
             }
         }
         // titles and lines: the old ones go first, so the board never shows two sets
-        for (String old : s.timelineLabels) {
-            try {
-                editor.deleteLabel(token, s.boardId, old);
-            } catch (MiroClient.MiroApiException e) {
-                // already deleted by hand: nothing to replace
-            }
-        }
+        for (String old : s.timelineLabels) MiroEditor.deleteIfThere(() -> editor.deleteLabel(token, s.boardId, old));
         s.timelineLabels = new ArrayList<>();
         int labelsFailed = 0;
         for (MiroEditor.Label label : layout.labels()) {
-            try {
-                String created = editor.createLabel(token, s.boardId, layout.frameId(), label);
-                if (created != null) s.timelineLabels.add(created);
-            } catch (MiroClient.MiroApiException e) {
-                labelsFailed++;
-            }
+            String created = MiroEditor.tried(() -> editor.createLabel(token, s.boardId, layout.frameId(), label));
+            if (created != null) s.timelineLabels.add(created);
+            else labelsFailed++;
         }
         p.resolved = true;
         s.timeline = p.text;   // kept with the locked version: the segments a Process Modelling session picks from

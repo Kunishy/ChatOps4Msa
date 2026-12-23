@@ -1,0 +1,1073 @@
+{
+ "frame": {
+  "id": "F0",
+  "title": "設計牆",
+  "width": 10480,
+  "height": 1800
+ },
+ "stickies": [
+  {
+   "id": "s1",
+   "text": "HR",
+   "color": "yellow",
+   "type": "ACTOR",
+   "x": 300,
+   "y": 480,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s2",
+   "text": "建立職缺",
+   "color": "light_blue",
+   "type": "COMMAND",
+   "x": 300,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s3",
+   "text": "職缺已建立",
+   "color": "orange",
+   "type": "EVENT",
+   "x": 540,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s4",
+   "text": "職缺列表",
+   "color": "green",
+   "type": "READ_MODEL",
+   "x": 300,
+   "y": 1560,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s5",
+   "text": "用人主管",
+   "color": "yellow",
+   "type": "ACTOR",
+   "x": 820,
+   "y": 480,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s6",
+   "text": "申請職缺預算",
+   "color": "light_blue",
+   "type": "COMMAND",
+   "x": 820,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s7",
+   "text": "職缺預算已申請",
+   "color": "orange",
+   "type": "EVENT",
+   "x": 1060,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s8",
+   "text": "財務",
+   "color": "yellow",
+   "type": "ACTOR",
+   "x": 1340,
+   "y": 480,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s9",
+   "text": "核准預算",
+   "color": "light_blue",
+   "type": "COMMAND",
+   "x": 1340,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s10",
+   "text": "職缺預算已核准",
+   "color": "orange",
+   "type": "EVENT",
+   "x": 1580,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s11",
+   "text": "財務",
+   "color": "yellow",
+   "type": "ACTOR",
+   "x": 1860,
+   "y": 480,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s12",
+   "text": "駁回預算",
+   "color": "light_blue",
+   "type": "COMMAND",
+   "x": 1860,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s13",
+   "text": "職缺預算已駁回",
+   "color": "orange",
+   "type": "EVENT",
+   "x": 2100,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s14",
+   "text": "預算核准後還能改薪資範圍嗎？",
+   "color": "pink",
+   "type": "HOTSPOT",
+   "x": 1860,
+   "y": 250,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s15",
+   "text": "HR",
+   "color": "yellow",
+   "type": "ACTOR",
+   "x": 2380,
+   "y": 480,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s16",
+   "text": "發布職缺",
+   "color": "light_blue",
+   "type": "COMMAND",
+   "x": 2380,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s17",
+   "text": "職缺已發布",
+   "color": "orange",
+   "type": "EVENT",
+   "x": 2620,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s18",
+   "text": "職缺已同步至人力銀行",
+   "color": "orange",
+   "type": "EVENT",
+   "x": 2620,
+   "y": 1010,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s19",
+   "text": "候選人",
+   "color": "yellow",
+   "type": "ACTOR",
+   "x": 2900,
+   "y": 480,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s20",
+   "text": "投遞履歷",
+   "color": "light_blue",
+   "type": "COMMAND",
+   "x": 2900,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s21",
+   "text": "應徵已投遞",
+   "color": "orange",
+   "type": "EVENT",
+   "x": 3140,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s22",
+   "text": "同一職缺重複投遞就合併",
+   "color": "violet",
+   "type": "POLICY",
+   "x": 3140,
+   "y": 1300,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s23",
+   "text": "同一個人投兩個職缺？",
+   "color": "pink",
+   "type": "HOTSPOT",
+   "x": 2900,
+   "y": 250,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s24",
+   "text": "標記重複應徵",
+   "color": "light_blue",
+   "type": "COMMAND",
+   "x": 3420,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s25",
+   "text": "重複應徵已標記",
+   "color": "orange",
+   "type": "EVENT",
+   "x": 3660,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s26",
+   "text": "HR",
+   "color": "yellow",
+   "type": "ACTOR",
+   "x": 3940,
+   "y": 480,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s27",
+   "text": "篩選履歷",
+   "color": "light_blue",
+   "type": "COMMAND",
+   "x": 3940,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s28",
+   "text": "履歷已通過初篩",
+   "color": "orange",
+   "type": "EVENT",
+   "x": 4180,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s29",
+   "text": "履歷未通過初篩",
+   "color": "orange",
+   "type": "EVENT",
+   "x": 4180,
+   "y": 1010,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s30",
+   "text": "候選人清單",
+   "color": "green",
+   "type": "READ_MODEL",
+   "x": 3940,
+   "y": 1560,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s31",
+   "text": "候選人",
+   "color": "yellow",
+   "type": "ACTOR",
+   "x": 4460,
+   "y": 480,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s32",
+   "text": "撤回應徵",
+   "color": "light_blue",
+   "type": "COMMAND",
+   "x": 4460,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s33",
+   "text": "應徵已撤回",
+   "color": "orange",
+   "type": "EVENT",
+   "x": 4700,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s34",
+   "text": "HR",
+   "color": "yellow",
+   "type": "ACTOR",
+   "x": 4980,
+   "y": 480,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s35",
+   "text": "安排面試",
+   "color": "light_blue",
+   "type": "COMMAND",
+   "x": 4980,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s36",
+   "text": "面試已安排",
+   "color": "orange",
+   "type": "EVENT",
+   "x": 5220,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s37",
+   "text": "通過初篩就安排面試",
+   "color": "violet",
+   "type": "POLICY",
+   "x": 5220,
+   "y": 1300,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s38",
+   "text": "面試行事曆",
+   "color": "green",
+   "type": "READ_MODEL",
+   "x": 4980,
+   "y": 1560,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s39",
+   "text": "候選人",
+   "color": "yellow",
+   "type": "ACTOR",
+   "x": 5500,
+   "y": 480,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s40",
+   "text": "申請改期",
+   "color": "light_blue",
+   "type": "COMMAND",
+   "x": 5500,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s41",
+   "text": "面試已改期",
+   "color": "orange",
+   "type": "EVENT",
+   "x": 5740,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s42",
+   "text": "改期可以改幾次？",
+   "color": "pink",
+   "type": "HOTSPOT",
+   "x": 5500,
+   "y": 250,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s43",
+   "text": "候選人未出席",
+   "color": "orange",
+   "type": "EVENT",
+   "x": 6260,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s44",
+   "text": "未出席 → HR 隔天聯絡",
+   "color": "violet",
+   "type": "POLICY",
+   "x": 6260,
+   "y": 1300,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s45",
+   "text": "面試官",
+   "color": "yellow",
+   "type": "ACTOR",
+   "x": 6540,
+   "y": 480,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s46",
+   "text": "送出面試評分",
+   "color": "light_blue",
+   "type": "COMMAND",
+   "x": 6540,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s47",
+   "text": "面試評分已送出",
+   "color": "orange",
+   "type": "EVENT",
+   "x": 6780,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s48",
+   "text": "面試官臨時請假怎麼辦？",
+   "color": "pink",
+   "type": "HOTSPOT",
+   "x": 6540,
+   "y": 250,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s49",
+   "text": "用人主管",
+   "color": "yellow",
+   "type": "ACTOR",
+   "x": 7060,
+   "y": 480,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s50",
+   "text": "決定錄取",
+   "color": "light_blue",
+   "type": "COMMAND",
+   "x": 7060,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s51",
+   "text": "錄取已決定",
+   "color": "orange",
+   "type": "EVENT",
+   "x": 7300,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s52",
+   "text": "面試結果已通知",
+   "color": "orange",
+   "type": "EVENT",
+   "x": 7300,
+   "y": 1010,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s53",
+   "text": "HR",
+   "color": "yellow",
+   "type": "ACTOR",
+   "x": 7580,
+   "y": 480,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s54",
+   "text": "發出 offer",
+   "color": "light_blue",
+   "type": "COMMAND",
+   "x": 7580,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s55",
+   "text": "offer 已發出",
+   "color": "orange",
+   "type": "EVENT",
+   "x": 7820,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s56",
+   "text": "offer 7 天沒回覆就失效",
+   "color": "violet",
+   "type": "POLICY",
+   "x": 7820,
+   "y": 1300,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s57",
+   "text": "候選人",
+   "color": "yellow",
+   "type": "ACTOR",
+   "x": 8100,
+   "y": 480,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s58",
+   "text": "接受 offer",
+   "color": "light_blue",
+   "type": "COMMAND",
+   "x": 8100,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s59",
+   "text": "offer 已接受",
+   "color": "orange",
+   "type": "EVENT",
+   "x": 8340,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s60",
+   "text": "名額已滿就下架職缺",
+   "color": "violet",
+   "type": "POLICY",
+   "x": 8340,
+   "y": 1300,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s61",
+   "text": "候選人",
+   "color": "yellow",
+   "type": "ACTOR",
+   "x": 8620,
+   "y": 480,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s62",
+   "text": "婉拒 offer",
+   "color": "light_blue",
+   "type": "COMMAND",
+   "x": 8620,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s63",
+   "text": "offer 已被婉拒",
+   "color": "orange",
+   "type": "EVENT",
+   "x": 8860,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s64",
+   "text": "讓 offer 失效",
+   "color": "light_blue",
+   "type": "COMMAND",
+   "x": 9140,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s65",
+   "text": "offer 已失效",
+   "color": "orange",
+   "type": "EVENT",
+   "x": 9380,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s66",
+   "text": "offer 可以重發嗎？",
+   "color": "pink",
+   "type": "HOTSPOT",
+   "x": 9140,
+   "y": 250,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s67",
+   "text": "下架職缺",
+   "color": "light_blue",
+   "type": "COMMAND",
+   "x": 9660,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  },
+  {
+   "id": "s68",
+   "text": "職缺已下架",
+   "color": "orange",
+   "type": "EVENT",
+   "x": 9900,
+   "y": 760,
+   "width": 200.0,
+   "height": 228.0,
+   "parentFrameId": "F0"
+  }
+ ],
+ "links": [
+  {
+   "id": "L1",
+   "fromId": "s1",
+   "toId": "s2"
+  },
+  {
+   "id": "L2",
+   "fromId": "s2",
+   "toId": "s3"
+  },
+  {
+   "id": "L3",
+   "fromId": "s5",
+   "toId": "s6"
+  },
+  {
+   "id": "L4",
+   "fromId": "s6",
+   "toId": "s7"
+  },
+  {
+   "id": "L5",
+   "fromId": "s8",
+   "toId": "s9"
+  },
+  {
+   "id": "L6",
+   "fromId": "s9",
+   "toId": "s10"
+  },
+  {
+   "id": "L7",
+   "fromId": "s11",
+   "toId": "s12"
+  },
+  {
+   "id": "L8",
+   "fromId": "s12",
+   "toId": "s13"
+  },
+  {
+   "id": "L9",
+   "fromId": "s15",
+   "toId": "s16"
+  },
+  {
+   "id": "L10",
+   "fromId": "s16",
+   "toId": "s17"
+  },
+  {
+   "id": "L11",
+   "fromId": "s16",
+   "toId": "s18"
+  },
+  {
+   "id": "L12",
+   "fromId": "s19",
+   "toId": "s20"
+  },
+  {
+   "id": "L13",
+   "fromId": "s20",
+   "toId": "s21"
+  },
+  {
+   "id": "L14",
+   "fromId": "s24",
+   "toId": "s25"
+  },
+  {
+   "id": "L15",
+   "fromId": "s26",
+   "toId": "s27"
+  },
+  {
+   "id": "L16",
+   "fromId": "s27",
+   "toId": "s28"
+  },
+  {
+   "id": "L17",
+   "fromId": "s27",
+   "toId": "s29"
+  },
+  {
+   "id": "L18",
+   "fromId": "s31",
+   "toId": "s32"
+  },
+  {
+   "id": "L19",
+   "fromId": "s32",
+   "toId": "s33"
+  },
+  {
+   "id": "L20",
+   "fromId": "s34",
+   "toId": "s35"
+  },
+  {
+   "id": "L21",
+   "fromId": "s35",
+   "toId": "s36"
+  },
+  {
+   "id": "L22",
+   "fromId": "s39",
+   "toId": "s40"
+  },
+  {
+   "id": "L23",
+   "fromId": "s45",
+   "toId": "s46"
+  },
+  {
+   "id": "L24",
+   "fromId": "s46",
+   "toId": "s47"
+  },
+  {
+   "id": "L25",
+   "fromId": "s49",
+   "toId": "s50"
+  },
+  {
+   "id": "L26",
+   "fromId": "s50",
+   "toId": "s51"
+  },
+  {
+   "id": "L27",
+   "fromId": "s50",
+   "toId": "s52"
+  },
+  {
+   "id": "L28",
+   "fromId": "s53",
+   "toId": "s54"
+  },
+  {
+   "id": "L29",
+   "fromId": "s54",
+   "toId": "s55"
+  },
+  {
+   "id": "L30",
+   "fromId": "s57",
+   "toId": "s58"
+  },
+  {
+   "id": "L31",
+   "fromId": "s58",
+   "toId": "s59"
+  },
+  {
+   "id": "L32",
+   "fromId": "s61",
+   "toId": "s62"
+  },
+  {
+   "id": "L33",
+   "fromId": "s62",
+   "toId": "s63"
+  },
+  {
+   "id": "L34",
+   "fromId": "s64",
+   "toId": "s65"
+  },
+  {
+   "id": "L35",
+   "fromId": "s67",
+   "toId": "s68"
+  },
+  {
+   "id": "L36",
+   "fromId": "s21",
+   "toId": "s22"
+  },
+  {
+   "id": "L37",
+   "fromId": "s22",
+   "toId": "s24"
+  },
+  {
+   "id": "L38",
+   "fromId": "s28",
+   "toId": "s37"
+  },
+  {
+   "id": "L39",
+   "fromId": "s37",
+   "toId": "s35"
+  },
+  {
+   "id": "L40",
+   "fromId": "s43",
+   "toId": "s44"
+  },
+  {
+   "id": "L41",
+   "fromId": "s55",
+   "toId": "s56"
+  },
+  {
+   "id": "L42",
+   "fromId": "s56",
+   "toId": "s64"
+  },
+  {
+   "id": "L43",
+   "fromId": "s59",
+   "toId": "s60"
+  },
+  {
+   "id": "L44",
+   "fromId": "s60",
+   "toId": "s67"
+  },
+  {
+   "id": "L45",
+   "fromId": "s38",
+   "toId": "s35"
+  },
+  {
+   "id": "L46",
+   "fromId": "s30",
+   "toId": "s27"
+  },
+  {
+   "id": "L47",
+   "fromId": "s4",
+   "toId": "s16"
+  }
+ ],
+ "groups": [
+  {
+   "name": "職缺",
+   "reason": "預算、發布、下架都要看同一個職缺的狀態",
+   "events": [
+    "職缺已建立",
+    "職缺預算已申請",
+    "職缺預算已核准",
+    "職缺預算已駁回",
+    "職缺已發布",
+    "職缺已同步至人力銀行",
+    "職缺已下架"
+   ],
+   "stickyIds": [
+    "s3",
+    "s7",
+    "s10",
+    "s13",
+    "s17",
+    "s18",
+    "s68"
+   ]
+  },
+  {
+   "name": "應徵",
+   "reason": "同一份應徵從投遞、篩選到撤回",
+   "events": [
+    "應徵已投遞",
+    "重複應徵已標記",
+    "履歷已通過初篩",
+    "履歷未通過初篩",
+    "應徵已撤回"
+   ],
+   "stickyIds": [
+    "s21",
+    "s25",
+    "s28",
+    "s29",
+    "s33"
+   ]
+  },
+  {
+   "name": "面試",
+   "reason": "同一場面試的時間、出席與評分",
+   "events": [
+    "面試已安排",
+    "面試已改期",
+    "候選人未出席",
+    "面試評分已送出",
+    "面試結果已通知"
+   ],
+   "stickyIds": [
+    "s36",
+    "s41",
+    "s43",
+    "s47",
+    "s52"
+   ]
+  },
+  {
+   "name": "錄取",
+   "reason": "錄取決定與 offer 的回覆要一致",
+   "events": [
+    "錄取已決定",
+    "offer 已發出",
+    "offer 已接受",
+    "offer 已被婉拒",
+    "offer 已失效"
+   ],
+   "stickyIds": [
+    "s51",
+    "s55",
+    "s59",
+    "s63",
+    "s65"
+   ]
+  }
+ ]
+}

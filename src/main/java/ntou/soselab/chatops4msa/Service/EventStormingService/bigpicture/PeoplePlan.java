@@ -2,6 +2,7 @@ package ntou.soselab.chatops4msa.Service.EventStormingService.bigpicture;
 
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader.Frame;
 import ntou.soselab.chatops4msa.Service.EventStormingService.check.StormRules;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Texts;
 import ntou.soselab.chatops4msa.Service.EventStormingService.llm.TimelinePlan;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.Sticky;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.StickyType;
@@ -99,18 +100,18 @@ public final class PeoplePlan {
         for (Sticky e : events) beside.put(e.id, named.stream().filter(n -> under(e, n)).toList());
         JSONArray arr = new JSONArray();
         for (Sticky e : events) {
-            JSONObject o = new JSONObject().put("id", aliasOf.get(e.id)).put("text", clean(e.text));
+            JSONObject o = new JSONObject().put("id", aliasOf.get(e.id)).put("text", Texts.oneLine(e.text));
             TimelinePlan.Phase ph = phaseOf.get(e.id);
             if (ph != null) {
                 o.put("phase", ph.name());
                 if (ph.owners() != null && !ph.owners().isBlank()) o.put("owners", ph.owners());
             }
-            List<String> has = beside.get(e.id).stream().map(n -> clean(n.text)).filter(t -> !t.isEmpty()).toList();
+            List<String> has = beside.get(e.id).stream().map(n -> Texts.oneLine(n.text)).filter(t -> !t.isEmpty()).toList();
             if (!has.isEmpty()) o.put("has", new JSONArray(has));
             arr.put(o);
         }
-        List<String> people = distinct(named.stream().filter(n -> n.type == StickyType.ACTOR).map(n -> clean(n.text)).toList());
-        List<String> systems = distinct(named.stream().filter(n -> n.type == StickyType.EXTERNAL).map(n -> clean(n.text)).toList());
+        List<String> people = distinct(named.stream().filter(n -> n.type == StickyType.ACTOR).map(n -> Texts.oneLine(n.text)).toList());
+        List<String> systems = distinct(named.stream().filter(n -> n.type == StickyType.EXTERNAL).map(n -> Texts.oneLine(n.text)).toList());
         return new Input(events, aliasOf, idOf, beside, people, systems, arr.toString());
     }
 
@@ -211,7 +212,7 @@ public final class PeoplePlan {
     }
 
     private static String events(Draft d, java.util.function.Predicate<Row> which, Function<String, String> textOf) {
-        List<String> texts = d.rows().stream().filter(which).map(r -> clean(textOf.apply(r.event()))).toList();
+        List<String> texts = d.rows().stream().filter(which).map(r -> Texts.oneLine(textOf.apply(r.event()))).toList();
         String shown = String.join("、", texts.subList(0, Math.min(SHOWN, texts.size())));
         return texts.size() > SHOWN ? shown + " 等 " + texts.size() + " 件" : shown;
     }
@@ -306,7 +307,7 @@ public final class PeoplePlan {
 
     /** A name as the AI wrote it: trimmed, the board's spelling when it means the same, "" when too long. */
     private static String name(String raw, int max, List<String> onBoard, String alias, List<String> fixes) {
-        String t = clean(raw);
+        String t = Texts.oneLine(raw);
         if (t.length() > max) {
             fixes.add(alias + ": 「" + t + "」 too long");
             return "";
@@ -316,11 +317,7 @@ public final class PeoplePlan {
     }
 
     static boolean same(String a, String b) {
-        return clean(a).replaceAll("\\s+", "").equalsIgnoreCase(clean(b).replaceAll("\\s+", ""));
-    }
-
-    static String clean(String s) {
-        return s == null ? "" : s.replace("\n", " ").trim();
+        return Texts.oneLine(a).replaceAll("\\s+", "").equalsIgnoreCase(Texts.oneLine(b).replaceAll("\\s+", ""));
     }
 
     private static List<String> distinct(List<String> names) {

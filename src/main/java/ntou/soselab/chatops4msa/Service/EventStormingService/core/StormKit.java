@@ -3,6 +3,7 @@ package ntou.soselab.chatops4msa.Service.EventStormingService.core;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader.BoardSnapshot;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.*;
+import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormTemplate;
 import ntou.soselab.chatops4msa.Service.EventStormingService.store.StormStore;
 import ntou.soselab.chatops4msa.Service.MiroService.MiroClient;
 
@@ -119,6 +120,15 @@ public class StormKit {
     }
 
     // ---------------- who may do what ----------------
+
+    /** Told to someone who has not joined. */
+    public static final String JOIN_FIRST = "請先 /storming join 加入這一場。";
+
+    /** Null when the bot reads this session's board; otherwise the reply for what needs the board. */
+    public static String demoOnly(Session s) {
+        StormTemplate t = StormTemplate.of(s);
+        return t.readsBoard ? null : "這場的白板是「" + t.label + "」，bot 目前只提供範例，不讀這種白板。";
+    }
 
     /** Joined and not only watching: may answer questions and add things. */
     public static boolean takesPart(Session s, String discordId) {

@@ -1,0 +1,1110 @@
+[
+ {
+  "answer": {"rows": [
+   {
+    "system": "",
+    "id": "e1",
+    "who": "用人主管"
+   },
+   {
+    "system": "",
+    "id": "e2",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e3",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e4",
+    "who": "用人主管"
+   },
+   {
+    "system": "",
+    "id": "e5",
+    "who": "財務主管"
+   },
+   {
+    "system": "",
+    "id": "e6",
+    "who": ""
+   },
+   {
+    "system": "",
+    "id": "e7",
+    "who": "用人主管"
+   },
+   {
+    "system": "",
+    "id": "e8",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e9",
+    "who": "HR"
+   },
+   {
+    "system": "官網",
+    "id": "e10",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e11",
+    "who": "HR"
+   },
+   {
+    "system": "104 人力銀行",
+    "id": "e12",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e13",
+    "who": ""
+   },
+   {
+    "system": "",
+    "id": "e14",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e15",
+    "who": "用人主管"
+   },
+   {
+    "system": "",
+    "id": "e16",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e17",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e18",
+    "who": "候選人"
+   },
+   {
+    "system": "",
+    "id": "e19",
+    "who": "員工"
+   },
+   {
+    "system": "",
+    "id": "e20",
+    "who": ""
+   },
+   {
+    "system": "",
+    "id": "e21",
+    "who": ""
+   },
+   {
+    "system": "",
+    "id": "e22",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e23",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e24",
+    "who": "HR"
+   },
+   {
+    "system": "Email",
+    "id": "e25",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e26",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e27",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e28",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e29",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e30",
+    "who": "用人主管"
+   },
+   {
+    "system": "",
+    "id": "e31",
+    "who": "HR"
+   },
+   {
+    "system": "Email",
+    "id": "e32",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e33",
+    "who": "候選人"
+   },
+   {
+    "system": "",
+    "id": "e34",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e35",
+    "who": "HR"
+   },
+   {
+    "system": "Email",
+    "id": "e36",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e37",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e38",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e39",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e40",
+    "who": "HR"
+   },
+   {
+    "system": "Email",
+    "id": "e41",
+    "who": "HR"
+   },
+   {
+    "system": "Email",
+    "id": "e42",
+    "who": ""
+   },
+   {
+    "system": "",
+    "id": "e43",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e44",
+    "who": "候選人"
+   },
+   {
+    "system": "",
+    "id": "e45",
+    "who": "面試官"
+   },
+   {
+    "system": "",
+    "id": "e46",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e47",
+    "who": "面試官"
+   },
+   {
+    "system": "",
+    "id": "e48",
+    "who": "面試官"
+   },
+   {
+    "system": "",
+    "id": "e49",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e50",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e51",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e52",
+    "who": "用人主管"
+   },
+   {
+    "system": "",
+    "id": "e53",
+    "who": "用人主管"
+   },
+   {
+    "system": "",
+    "id": "e54",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e55",
+    "who": "用人主管"
+   },
+   {
+    "system": "Email",
+    "id": "e56",
+    "who": "HR"
+   },
+   {
+    "system": "Email",
+    "id": "e57",
+    "who": "HR"
+   },
+   {
+    "system": "Email",
+    "id": "e58",
+    "who": "HR"
+   },
+   {
+    "system": "Email",
+    "id": "e59",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e60",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e61",
+    "who": "新人"
+   },
+   {
+    "system": "",
+    "id": "e62",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e63",
+    "who": "IT 支援"
+   },
+   {
+    "system": "",
+    "id": "e64",
+    "who": "IT 支援"
+   },
+   {
+    "system": "HR 系統",
+    "id": "e65",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e66",
+    "who": "HR"
+   }
+  ]},
+  "about": "[角色] 你是 EventStorming Big Picture 的助手。白板上已經有事件時間軸，你要先猜一版「每個事件是誰讓它發生的（人員）」和「它碰到哪個\u2026",
+  "id": "9666fedd7eaae030"
+ },
+ {
+  "answer": {"rows": [
+   {
+    "system": "",
+    "id": "e1",
+    "who": "用人主管"
+   },
+   {
+    "system": "",
+    "id": "e2",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e3",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e4",
+    "who": "用人主管"
+   },
+   {
+    "system": "",
+    "id": "e5",
+    "who": "財務主管"
+   },
+   {
+    "system": "",
+    "id": "e7",
+    "who": "用人主管"
+   },
+   {
+    "system": "",
+    "id": "e8",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e9",
+    "who": "HR"
+   },
+   {
+    "system": "官網",
+    "id": "e10",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e11",
+    "who": "HR"
+   },
+   {
+    "system": "104 人力銀行",
+    "id": "e12",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e14",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e15",
+    "who": "用人主管"
+   },
+   {
+    "system": "",
+    "id": "e16",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e17",
+    "who": "HR"
+   },
+   {
+    "system": "104 人力銀行",
+    "id": "e18",
+    "who": "候選人"
+   },
+   {
+    "system": "",
+    "id": "e22",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e23",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e24",
+    "who": "HR"
+   },
+   {
+    "system": "Email",
+    "id": "e25",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e26",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e27",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e28",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e29",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e30",
+    "who": "用人主管"
+   },
+   {
+    "system": "",
+    "id": "e31",
+    "who": "HR"
+   },
+   {
+    "system": "Email",
+    "id": "e32",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e33",
+    "who": "候選人"
+   },
+   {
+    "system": "",
+    "id": "e34",
+    "who": "面試官"
+   },
+   {
+    "system": "",
+    "id": "e35",
+    "who": "面試官"
+   },
+   {
+    "system": "Email",
+    "id": "e36",
+    "who": "面試官"
+   },
+   {
+    "system": "",
+    "id": "e37",
+    "who": "面試官"
+   },
+   {
+    "system": "",
+    "id": "e38",
+    "who": "面試官"
+   },
+   {
+    "system": "",
+    "id": "e39",
+    "who": "面試官"
+   },
+   {
+    "system": "",
+    "id": "e40",
+    "who": "面試官"
+   },
+   {
+    "system": "Email",
+    "id": "e41",
+    "who": "面試官"
+   },
+   {
+    "system": "Email",
+    "id": "e42",
+    "who": ""
+   },
+   {
+    "system": "",
+    "id": "e43",
+    "who": "面試官"
+   },
+   {
+    "system": "",
+    "id": "e44",
+    "who": "候選人"
+   },
+   {
+    "system": "",
+    "id": "e45",
+    "who": "面試官"
+   },
+   {
+    "system": "",
+    "id": "e46",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e47",
+    "who": "面試官"
+   },
+   {
+    "system": "",
+    "id": "e48",
+    "who": "面試官"
+   },
+   {
+    "system": "",
+    "id": "e49",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e50",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e51",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e52",
+    "who": "用人主管"
+   },
+   {
+    "system": "",
+    "id": "e53",
+    "who": "用人主管"
+   },
+   {
+    "system": "",
+    "id": "e54",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e55",
+    "who": "用人主管"
+   },
+   {
+    "system": "Email",
+    "id": "e56",
+    "who": "HR"
+   },
+   {
+    "system": "Email",
+    "id": "e57",
+    "who": "HR"
+   },
+   {
+    "system": "Email",
+    "id": "e58",
+    "who": "HR"
+   },
+   {
+    "system": "Email",
+    "id": "e59",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e60",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e62",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e63",
+    "who": "IT 支援"
+   },
+   {
+    "system": "",
+    "id": "e64",
+    "who": "IT 支援"
+   },
+   {
+    "system": "HR 系統",
+    "id": "e65",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e66",
+    "who": "HR"
+   }
+  ]},
+  "about": "[角色] 你是 EventStorming Big Picture 的助手。白板上已經有事件時間軸，你要先猜一版「每個事件是誰讓它發生的（人員）」和「它碰到哪個\u2026",
+  "id": "4f51b234dab35ff3"
+ },
+ {
+  "answer": {"rows": [
+   {
+    "system": "",
+    "id": "e1",
+    "who": "用人主管"
+   },
+   {
+    "system": "",
+    "id": "e2",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e3",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e4",
+    "who": "用人主管"
+   },
+   {
+    "system": "",
+    "id": "e5",
+    "who": "財務主管"
+   },
+   {
+    "system": "",
+    "id": "e6",
+    "who": "財務主管"
+   },
+   {
+    "system": "",
+    "id": "e7",
+    "who": "用人主管"
+   },
+   {
+    "system": "",
+    "id": "e8",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e9",
+    "who": "HR"
+   },
+   {
+    "system": "官網",
+    "id": "e10",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e11",
+    "who": "HR"
+   },
+   {
+    "system": "104 人力銀行",
+    "id": "e12",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e16",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e17",
+    "who": "HR"
+   },
+   {
+    "system": "104 人力銀行",
+    "id": "e18",
+    "who": "候選人"
+   },
+   {
+    "system": "104 人力銀行",
+    "id": "e19",
+    "who": "候選人"
+   },
+   {
+    "system": "",
+    "id": "e22",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e23",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e24",
+    "who": "HR"
+   },
+   {
+    "system": "Email",
+    "id": "e25",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e26",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e27",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e28",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e29",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e30",
+    "who": "用人主管"
+   },
+   {
+    "system": "Email",
+    "id": "e31",
+    "who": "HR"
+   },
+   {
+    "system": "Email",
+    "id": "e32",
+    "who": "HR"
+   },
+   {
+    "system": "Email",
+    "id": "e33",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e34",
+    "who": "面試官"
+   },
+   {
+    "system": "",
+    "id": "e35",
+    "who": "面試官"
+   },
+   {
+    "system": "Email",
+    "id": "e36",
+    "who": "面試官"
+   },
+   {
+    "system": "Email",
+    "id": "e37",
+    "who": "面試官"
+   },
+   {
+    "system": "Email",
+    "id": "e38",
+    "who": "面試官"
+   },
+   {
+    "system": "",
+    "id": "e39",
+    "who": "面試官"
+   },
+   {
+    "system": "Email",
+    "id": "e40",
+    "who": "面試官"
+   },
+   {
+    "system": "Email",
+    "id": "e41",
+    "who": "面試官"
+   },
+   {
+    "system": "Email",
+    "id": "e42",
+    "who": "面試官"
+   },
+   {
+    "system": "",
+    "id": "e43",
+    "who": "面試官"
+   },
+   {
+    "system": "",
+    "id": "e44",
+    "who": "面試官"
+   },
+   {
+    "system": "",
+    "id": "e45",
+    "who": "面試官"
+   },
+   {
+    "system": "",
+    "id": "e46",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e47",
+    "who": "面試官"
+   },
+   {
+    "system": "",
+    "id": "e48",
+    "who": "面試官"
+   },
+   {
+    "system": "",
+    "id": "e49",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e50",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e51",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e52",
+    "who": "用人主管"
+   },
+   {
+    "system": "",
+    "id": "e53",
+    "who": "用人主管"
+   },
+   {
+    "system": "",
+    "id": "e54",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e55",
+    "who": "用人主管"
+   },
+   {
+    "system": "Email",
+    "id": "e56",
+    "who": "HR"
+   },
+   {
+    "system": "Email",
+    "id": "e57",
+    "who": "HR"
+   },
+   {
+    "system": "Email",
+    "id": "e58",
+    "who": "HR"
+   },
+   {
+    "system": "Email",
+    "id": "e59",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e60",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e62",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e63",
+    "who": "IT 支援"
+   },
+   {
+    "system": "",
+    "id": "e64",
+    "who": "IT 支援"
+   },
+   {
+    "system": "HR 系統",
+    "id": "e65",
+    "who": "HR"
+   },
+   {
+    "system": "",
+    "id": "e66",
+    "who": "HR"
+   }
+  ]},
+  "about": "[角色] 你是 EventStorming Big Picture 的助手。白板上已經有事件時間軸，你要先猜一版「每個事件是誰讓它發生的（人員）」和「它碰到哪個\u2026",
+  "id": "3dd352305bed3da0"
+ },
+ {
+  "answer": {
+   "excludes": [
+    "職缺建立",
+    "履歷收集",
+    "背景調查"
+   ],
+   "start": "履歷已初篩",
+   "focus": "面試安排：從履歷通過初篩到發出錄取通知",
+   "end": "錄取通知已寄出",
+   "includes": [
+    "安排面試",
+    "面試進行",
+    "面試結果彙整",
+    "發出錄取通知"
+   ]
+  },
+  "about": "[角色] 你是 EventStorming Process Modelling 的助手。這場要拉近一段流程畫細，開始前大家要先說好範圍。你要依主軸先起草一版範圍\u2026",
+  "id": "581da6f273df833a"
+ },
+ {
+  "answer": {
+   "excludes": [
+    "職缺建立",
+    "履歷收集"
+   ],
+   "start": "履歷已初篩",
+   "focus": "面試安排：從履歷通過初篩到發出錄取通知",
+   "end": "候選人已接受 offer",
+   "includes": [
+    "安排面試",
+    "面試進行",
+    "面試結果彙整",
+    "背景調查",
+    "發出錄取通知"
+   ]
+  },
+  "about": "[角色] 你是 EventStorming Process Modelling 的助手。這場要拉近一段流程畫細，開始前大家要先說好範圍。你要依主軸先起草一版範圍\u2026",
+  "id": "b475209329be9053"
+ },
+ {
+  "answer": {
+   "excludes": [
+    "職缺建立",
+    "履歷篩選",
+    "背景調查"
+   ],
+   "start": "履歷已初篩",
+   "focus": "面試安排",
+   "end": "面試已完成",
+   "includes": [
+    "安排面試",
+    "面試邀請發送",
+    "面試時段確認",
+    "面試提醒發送",
+    "面試進行"
+   ]
+  },
+  "about": "[角色] 你是 EventStorming Process Modelling 的助手。這場要拉近一段流程畫細，開始前大家要先說好範圍。你要依主軸先起草一版範圍\u2026",
+  "id": "d748221d687ee467"
+ },
+ {
+  "answer": {
+   "excludes": [
+    "職缺建立",
+    "履歷投遞",
+    "背景調查",
+    "錄取決定"
+   ],
+   "start": "面試已安排",
+   "focus": "招募：面試這一段",
+   "end": "面試評分已送出",
+   "includes": [
+    "面試通知寄出",
+    "候選人確認出席",
+    "面試進行",
+    "面試評分"
+   ]
+  },
+  "about": "[角色] 你是 EventStorming Process Modelling 的助手。這場要拉近一段流程畫細，開始前大家要先說好範圍。你要依主軸先起草一版範圍\u2026",
+  "id": "063643de53a6df54"
+ },
+ {
+  "answer": {
+   "unsure": [{
+    "question": "面試改期後是重新寄通知，還是直接安排？",
+    "about": "e4",
+    "options": [
+     "e2",
+     "next"
+    ]
+   }],
+   "columns": [
+    {
+     "question": "候選人是否出席？",
+     "kind": "choice",
+     "column": 3
+    },
+    {
+     "kind": "parallel",
+     "column": 6
+    },
+    {
+     "question": "是否錄取？",
+     "kind": "choice",
+     "column": 7
+    }
+   ],
+   "events": [
+    {
+     "guard": "確認出席",
+     "id": "e3",
+     "then": "next"
+    },
+    {
+     "guard": "改期",
+     "id": "e4",
+     "then": "e2"
+    },
+    {
+     "guard": "未出席",
+     "id": "e5",
+     "then": "end"
+    },
+    {
+     "id": "e8",
+     "then": "next"
+    },
+    {
+     "id": "e9",
+     "then": "next"
+    },
+    {
+     "guard": "錄取",
+     "id": "e10",
+     "then": "next"
+    },
+    {
+     "guard": "未錄取",
+     "id": "e11",
+     "then": "end"
+    }
+   ]
+  },
+  "about": "[角色] 你是 Process Modelling 階段的流程圖助手。白板上已經有一面事件牆：事件（橙色）依時間由左到右排成一欄一欄，這個順序是大家在 Big \u2026",
+  "id": "bcc2f4ac64249bcd"
+ },
+ {
+  "answer": {"roles": [{
+   "name": "HR",
+   "why": "安排面試並處理面試後續調查聯絡",
+   "steps": [
+    "e7",
+    "e8",
+    "e9"
+   ]
+  }]},
+  "about": "[角色] 你是 Process Modelling 階段的流程圖助手。你要把流程裡由人做的每個步驟分給一個角色。畫流程圖時，一個角色是一條橫條（泳道）。你寫的只\u2026",
+  "id": "0b13c1acafe76950"
+ }
+]

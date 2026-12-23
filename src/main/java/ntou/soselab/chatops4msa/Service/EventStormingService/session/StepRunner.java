@@ -3,8 +3,11 @@ package ntou.soselab.chatops4msa.Service.EventStormingService.session;
 import ntou.soselab.chatops4msa.Service.EventStormingService.bigpicture.PeopleDraft;
 import ntou.soselab.chatops4msa.Service.EventStormingService.bigpicture.StickyQuestions;
 import ntou.soselab.chatops4msa.Service.EventStormingService.bigpicture.TimelineStep;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Answer;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.ButtonResult;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.ButtonTable;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.Press;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.Proposals;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.SpeechGate;
 import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormKit;
 import ntou.soselab.chatops4msa.Service.EventStormingService.design.StormDesignService;
@@ -12,7 +15,7 @@ import ntou.soselab.chatops4msa.Service.EventStormingService.process.StormFlowSe
 import net.dv8tion.jda.api.interactions.components.buttons.Button;
 import ntou.soselab.chatops4msa.Service.EventStormingService.board.BoardReader.BoardSnapshot;
 import ntou.soselab.chatops4msa.Service.EventStormingService.check.StormRules;
-import ntou.soselab.chatops4msa.Service.EventStormingService.discord.StormIds;
+import ntou.soselab.chatops4msa.Service.EventStormingService.core.StormIds;
 import ntou.soselab.chatops4msa.Service.EventStormingService.llm.StormLlm;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormModel.*;
 import ntou.soselab.chatops4msa.Service.EventStormingService.model.StormTemplate;
@@ -28,8 +31,6 @@ public class StepRunner {
 
     public static final int HOTSPOT_VOTES = 3;
     private static final int WALL_PART = 8;
-    /** A marker proposal: open while 整理並排時間軸 waits for the cleanup answers before cutting the timeline. */
-    static final String TIMELINE_WAIT = "TIMELINE_WAIT";
 
     private final StormKit kit;
     private final StormLlm llm;
@@ -52,17 +53,31 @@ public class StepRunner {
         this.flow = flow;
     }
 
+    void buttons(ButtonTable t) {
+        t.on("next", (s, actor, name, b) -> onNextButton(s, actor, b), "進入下一步");
+        t.on("end", this::onEndBrainstorm, (s, b) -> "yes".equals(b.arg(0)) ? "結束 Brainstorming" : "再等等");
+        t.on("tlgo", (s, actor, name, b) -> onStartTimeline(s, actor), "開始排時間軸");
+        t.on("p", (s, actor, name, b) -> {
+            ButtonResult r = questions.answer(s, actor, name, b.arg(0), b.arg(1));
+            afterCleanupAnswer(s);
+            return r;
+        }, StickyQuestions::answerLabel);
+        t.on("vote", (s, actor, name, b) -> onVote(s, actor, b), "投票");
+        t.on("recheck", (s, actor, name, b) -> recheck(s, name), "重新檢查");
+        t.on("cf", this::onConfirm, (s, b) -> "確認第 " + b.arg(0) + " 段");
+    }
+
     // ---------------- moving on ----------------
 
-    String next(Session s, String actor) {
-        if (!s.isFacilitator(actor)) return "只有主持人可以進入下一步。";
-        if (s.step == Step.CLOSED) return "這場已經結束。";
+    private Answer next(Session s, String actor) {
+        if (!s.isFacilitator(actor)) return Answer.no("只有主持人可以進入下一步。");
+        if (s.step == Step.CLOSED) return Answer.no("這場已經結束。");
         if (!SessionSetup.modeDecided(s)) {
             String err = setup.finalizeMode(s, actor);
-            if (err != null) return err;
+            if (err != null) return Answer.no(err);
         }
         Step next = s.step.next();
-        if (next == null) return "這是最後一步了，請用 /storming close 結束。";
+        if (next == null) return Answer.no("這是最後一步了，請用 /storming close 結束。");
         claimTimelineStart(s); // moving on without the timeline: nothing waits for it any more
         s.step = next;
         s.stepStartedAt = System.currentTimeMillis();
@@ -76,7 +91,7 @@ public class StepRunner {
             System.out.println("[Storm] enterStep failed: " + e);
         }
         postNextButton(s);
-        return "已進入「" + next.label + "」。";
+        return Answer.done("已進入「" + next.label + "」。");
     }
 
     /**
@@ -98,17 +113,16 @@ public class StepRunner {
     }
 
     /** st:{session}:next:{step it leads to}. */
-    ButtonResult onNextButton(Session s, String actor, Press b) {
+    private ButtonResult onNextButton(Session s, String actor, Press b) {
         if (!s.isFacilitator(actor)) return ButtonResult.reply("只有主持人可以進入下一步。");
         Step expected = s.step.next();
         if (s.step == Step.CLOSED || expected == null || !expected.name().equals(stepName(b.arg(0))))
             return ButtonResult.expired("這個按鈕已經過期，現在在「" + s.step.label + "」。");
-        String r = next(s, actor);
-        return r.startsWith("已進入") ? ButtonResult.done("主持人進入「" + expected.label + "」") : ButtonResult.reply(r);
+        return next(s, actor).press(ButtonResult.done("主持人進入「" + expected.label + "」"));
     }
 
     /** st:{session}:end:yes|wait, the offer to end Brainstorming. */
-    ButtonResult onEndBrainstorm(Session s, String actor, String actorName, Press b) {
+    private ButtonResult onEndBrainstorm(Session s, String actor, String actorName, Press b) {
         // an offer left on an older message must not move the session on once more
         if (!polled(s)) return ButtonResult.expired("這個按鈕已經過期，現在在「" + s.step.label + "」。");
         if ("wait".equals(b.arg(0))) {
@@ -117,8 +131,7 @@ public class StepRunner {
         }
         if (!s.isFacilitator(actor)) return ButtonResult.reply("由主持人決定是否結束。");
         kit.decide(s, "END_BRAINSTORM", List.of(), "結束", null, actor);
-        String r = next(s, actor);
-        return r.startsWith("已進入") ? ButtonResult.done("主持人結束了 Brainstorming") : ButtonResult.reply(r);
+        return next(s, actor).press(ButtonResult.done("主持人結束了 Brainstorming"));
     }
 
     private void enter(Session s) {
@@ -142,8 +155,8 @@ public class StepRunner {
             case BP_VOTING -> voting(s);
             case PM_TRIGGERS -> triggers(s);
             case PM_CONFIRM -> confirm(s);
-            case PM_FLOW -> flow.draft(s, null);
-            case SD_AGGREGATES -> design.propose(s, null);
+            case PM_FLOW -> flow.propose(s);
+            case SD_AGGREGATES -> design.proposeGroups(s);
             case SD_RULES -> design.checkRules(s, true);
             case SD_CANVAS -> design.canvas(s, null, null);
             case SD_CONTEXTS -> design.proposeContexts(s);
@@ -174,7 +187,7 @@ public class StepRunner {
             proposeTimeline(s);
             return;
         }
-        kit.proposal(s, TIMELINE_WAIT, null, List.of(), null, 0);
+        kit.proposal(s, Proposals.TIMELINE_WAIT, null, List.of(), null, 0);
         kit.store.save(s);
         kit.msg.post(s, "問題都答完我就排時間軸；主持人也可以先按［開始排時間軸］，沒答的之後還能回。",
                 List.of(Button.primary(StormIds.button(s, "tlgo"), "開始排時間軸")));
@@ -182,12 +195,12 @@ public class StepRunner {
 
     private void proposeTimeline(Session s) {
         kit.msg.post(s, "切段、排順序中（約半分鐘）…");
-        String r = timeline.propose(s);
-        if (!r.startsWith("已提出")) kit.msg.post(s, r);
+        Answer r = timeline.propose(s);
+        if (!r.done()) kit.msg.post(s, r.text());
     }
 
     /** st:{session}:tlgo, [開始排時間軸]: the facilitator does not wait for the rest of the cleanup answers. */
-    ButtonResult onStartTimeline(Session s, String actor) {
+    private ButtonResult onStartTimeline(Session s, String actor) {
         if (!s.isFacilitator(actor)) return ButtonResult.reply("由主持人決定什麼時候開始排。");
         if (s.step != Step.BP_TIMELINE) return ButtonResult.expired("這個按鈕已經過期，現在在「" + s.step.label + "」。");
         if (!claimTimelineStart(s)) return ButtonResult.expired("時間軸已經開始排了；要重排用 `/storming timeline arrange`。");
@@ -196,7 +209,7 @@ public class StepRunner {
     }
 
     /** After a cleanup answer: the last open question starts the timeline. */
-    void afterCleanupAnswer(Session s) {
+    private void afterCleanupAnswer(Session s) {
         if (s.step != Step.BP_TIMELINE || StickyQuestions.cleanupOpen(s) || !claimTimelineStart(s)) return;
         proposeTimeline(s);
     }
@@ -206,9 +219,7 @@ public class StepRunner {
      * when nothing was waiting, so it is cut only once.
      */
     boolean claimTimelineStart(Session s) {
-        Proposal wait = s.proposals.stream().filter(p -> TIMELINE_WAIT.equals(p.kind) && !p.resolved).findFirst().orElse(null);
-        if (wait == null) return false;
-        wait.resolved = true;
+        if (!Proposals.settle(s, Proposals.TIMELINE_WAIT)) return false;
         kit.store.save(s);
         return true;
     }
@@ -262,7 +273,7 @@ public class StepRunner {
         List<StormLlm.GapQuestion> gaps = llm.findGaps(s, events);
         if (gaps.isEmpty()) kit.msg.post(s, "我沒有看到明顯的缺口。");
         for (StormLlm.GapQuestion g : gaps) {
-            Proposal p = kit.proposal(s, "GAP", null, g.afterStickyId() == null ? List.of() : List.of(g.afterStickyId()), g.question(), 0);
+            Proposal p = kit.proposal(s, Proposals.GAP, null, g.afterStickyId() == null ? List.of() : List.of(g.afterStickyId()), g.question(), 0);
             p.messageId = "posted";
             String why = s.mode == Mode.NOVICE && !g.reason().isBlank() ? "\n為什麼：" + g.reason() : "";
             kit.msg.post(s, g.question() + why, List.of(
@@ -290,7 +301,7 @@ public class StepRunner {
         people.propose(s);
         if (s.timeline == null && SpeechGate.allow(s, SpeechGate.Kind.ORDER_QUESTION)) {
             for (StormLlm.OrderIssue issue : llm.checkOrder(s, StormRules.byX(snap.ofType(StickyType.EVENT)))) {
-                Proposal p = kit.proposal(s, "ORDER", null, issue.stickyId().isBlank() ? List.of() : List.of(issue.stickyId()), issue.question(), 0);
+                Proposal p = kit.proposal(s, Proposals.ORDER, null, issue.stickyId().isBlank() ? List.of() : List.of(issue.stickyId()), issue.question(), 0);
                 p.messageId = "posted";
                 kit.msg.post(s, issue.question(), List.of(StickyQuestions.answerButton(Button::primary, s, p, "skip", "已調整"),
                         StickyQuestions.answerButton(Button::secondary, s, p, "keep", "不用改")));
@@ -299,7 +310,7 @@ public class StepRunner {
         if (SpeechGate.allow(s, SpeechGate.Kind.PEOPLE_QUESTION)) {
             questions.releaseLater(s, "external_system", snap);
             // privately, so the thread is not filled with reminders
-            boolean drafted = s.proposals.stream().anyMatch(p -> PeopleDraft.KIND.equals(p.kind) && !p.resolved);
+            boolean drafted = Proposals.anyOpen(s, Proposals.PEOPLE);
             String text = drafted ? "AI 猜的人員和外部系統，你熟悉的部分有沒有不對或漏掉的？可以在討論串按［提出修改］。"
                     : "有要補的人員或外部系統嗎？你熟悉的部分可能還沒人寫到。";
             for (String id : quietParticipants(s, snap)) kit.msg.dm(id, "（" + s.name + "）" + text);
@@ -347,7 +358,7 @@ public class StepRunner {
     }
 
     /** st:{session}:vote:{sticky}: a toggle, at most HOTSPOT_VOTES each. */
-    ButtonResult onVote(Session s, String actor, Press b) {
+    private ButtonResult onVote(Session s, String actor, Press b) {
         String sticky = b.arg(0);
         List<String> mine = s.hotspotVotes.computeIfAbsent(actor, k -> new ArrayList<>());
         if (mine.contains(sticky)) mine.remove(sticky);
@@ -380,7 +391,7 @@ public class StepRunner {
     }
 
     /** [重新檢查] under the trigger report: the new report has a button of its own. */
-    ButtonResult recheck(Session s, String actorName) {
+    private ButtonResult recheck(Session s, String actorName) {
         return triggers(s) ? ButtonResult.done(actorName + " 重新檢查了，新的結果在下面")
                 : ButtonResult.reply("沒有重新檢查：讀不到白板，或現在已經不在「" + Step.PM_TRIGGERS.label + "」這一步。");
     }
@@ -400,7 +411,7 @@ public class StepRunner {
     }
 
     /** st:{session}:cf:{part}: a domain expert confirms one part of the wall. */
-    ButtonResult onConfirm(Session s, String actor, String actorName, Press b) {
+    private ButtonResult onConfirm(Session s, String actor, String actorName, Press b) {
         if (!StormKit.leads(s, actor)) return ButtonResult.reply("請由領域專家確認。");
         kit.decide(s, "CONFIRM", List.of(), "第 " + b.arg(0) + " 段", null, actor);
         return ButtonResult.done(actorName + " 已確認");

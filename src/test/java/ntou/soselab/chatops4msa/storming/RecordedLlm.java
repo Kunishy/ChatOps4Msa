@@ -13,7 +13,6 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -102,7 +101,10 @@ class RecordedLlm extends StormLlmClient {
     private static String id(String system, String user) {
         try {
             byte[] sha = MessageDigest.getInstance("SHA-256").digest((system + "\n=== USER ===\n" + user).getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(sha).substring(0, 16);
+            // the project compiles as Java 16 (pom.xml), so no java.util.HexFormat (Java 17)
+            StringBuilder hex = new StringBuilder();
+            for (byte b : sha) hex.append(String.format("%02x", b));
+            return hex.substring(0, 16);
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
